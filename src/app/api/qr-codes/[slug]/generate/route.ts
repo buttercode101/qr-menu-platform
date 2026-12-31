@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
-import { get, run } from '@/lib/db';
+import { get, run, persistDatabase } from '@/lib/db';
 
 // POST /api/qr-codes/[slug]/generate
 // Generates a QR code image for the given content and stores a record
@@ -41,6 +41,7 @@ export async function POST(
       [id, restaurant.id, mode || 'unified', target_url]
     );
 
+    await persistDatabase();
     return NextResponse.json({
       id,
       mode: mode || 'unified',

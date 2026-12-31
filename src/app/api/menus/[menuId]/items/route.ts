@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, getAll } from '@/lib/db';
+import { get, run, getAll, persistDatabase } from '@/lib/db';
 
 export async function GET(
   request: NextRequest,
@@ -50,6 +50,7 @@ export async function POST(
       ]
     );
     
+    await persistDatabase();
     return NextResponse.json({ id, name, price });
   } catch (error) {
     console.error('Error:', error);

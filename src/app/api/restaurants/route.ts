@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run } from '@/lib/db';
+import { get, getAll, run, persistDatabase } from '@/lib/db';
 import { verifySessionToken } from '@/lib/auth';
 
 // GET /api/restaurants - list restaurants belonging to the current owner
@@ -70,6 +70,7 @@ export async function POST(request: NextRequest) {
       [id, name, slug, description || null, address || null, city || null, phone || null, finalUserId, ownerKey]
     );
 
+    await persistDatabase();
     const response = NextResponse.json({ id, name, slug });
     response.cookies.set('owner_key', ownerKey, {
       httpOnly: true,

@@ -1,7 +1,58 @@
 import Database from 'better-sqlite3';
 import { join } from 'path';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { get as blobGet, put as blobPut } from '@vercel/blob';
 
-const DB_PATH = join(process.cwd(), 'dev.db');
+const IS_VERCEL = !!process.env.VERCEL;
+const DB_PATH = process.env.DB_PATH || (IS_VERCEL ? '/tmp/qr-menu.db' : join(process.cwd(), 'dev.db'));
+const BLOB_PATHNAME = 'qr-menu/dev.db';
+
+function useBlob(): boolean {
+  return !!(process.env.BLOB_STORE_ID && (process.env.VERCEL_OIDC_TOKEN || process.env.BLOB_READ_WRITE_TOKEN));
+}
+
+async function downloadSnapshot() {
+  if (!useBlob() || existsSync(DB_PATH)) return;
+  try {
+    const res = await blobGet(BLOB_PATHNAME, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
+    if (res && res.stream) {
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of res.stream as any) {
+        chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+      }
+      if (chunks.length > 0) {
+        writeFileSync(DB_PATH, Buffer.concat(chunks.map(c => Buffer.from(c))));
+      }
+    }
+  } catch {
+    // No snapshot yet — first run will initialize a fresh database.
+  }
+}
+
+// Pull the latest DB snapshot from Vercel Blob on cold start (serverless only)
+await downloadSnapshot();
+
+let persistChain: Promise<void> = Promise.resolve();
+
+export async function persistDatabase(): Promise<void> {
+  if (!useBlob()) return;
+  persistChain = persistChain.then(async () => {
+    try {
+      if (!existsSync(DB_PATH)) return;
+      const data = readFileSync(DB_PATH);
+      await blobPut(BLOB_PATHNAME, data, {
+        access: 'private',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: 'application/octet-stream',
+        token: process.env.BLOB_READ_WRITE_TOKEN,
+      });
+    } catch (err) {
+      console.error('Failed to persist database snapshot:', err);
+    }
+  });
+  return persistChain;
+}
 
 function getDb() {
   return new Database(DB_PATH);

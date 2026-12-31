@@ -1,6 +1,6 @@
 // API route for signup
 import { NextRequest, NextResponse } from 'next/server';
-import { initDatabase, run, get, createUser, getUserByEmail } from '@/lib/db';
+import { initDatabase, run, get, createUser, getUserByEmail, persistDatabase } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 
 initDatabase();
@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
       path: '/',
     });
     
+    await persistDatabase();
     return response;
   } catch (error) {
     console.error('Signup error:', error);

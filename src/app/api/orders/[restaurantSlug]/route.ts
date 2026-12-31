@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run } from '@/lib/db';
+import { get, getAll, run, persistDatabase } from '@/lib/db';
 
 export async function GET(
   request: NextRequest,
@@ -86,6 +86,7 @@ export async function POST(
       run('UPDATE orders SET total_amount = ? WHERE id = ?', [total, orderRowid]);
     }
     
+    await persistDatabase();
     return NextResponse.json({ 
       id: orderRowid,
       order_number: orderNumber,
@@ -124,6 +125,7 @@ export async function PATCH(
       [restaurant.id, JSON.stringify({ order_id, status })]
     );
     
+    await persistDatabase();
     return NextResponse.json({ id: order_id, status });
   } catch (error) {
     console.error('Error:', error);

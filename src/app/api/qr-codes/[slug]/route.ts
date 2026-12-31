@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run } from '@/lib/db';
+import { get, getAll, run, persistDatabase } from '@/lib/db';
 
 // GET /api/qr-codes/[slug] - list QR codes for a restaurant
 export async function GET(
@@ -49,6 +49,7 @@ export async function POST(
       [id, restaurant.id, mode || 'unified', label || null, target_url, fg_color || '#000000', bg_color || '#ffffff']
     );
 
+    await persistDatabase();
     return NextResponse.json({ id, mode: mode || 'unified', label, target_url });
   } catch (error) {
     console.error('Error:', error);

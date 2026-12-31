@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run } from '@/lib/db';
+import { get, run, persistDatabase } from '@/lib/db';
 
 export async function DELETE(
   request: NextRequest,
@@ -15,6 +15,7 @@ export async function DELETE(
     run('DELETE FROM items WHERE id = ?', [itemId]);
     run('DELETE FROM order_items WHERE item_id = ?', [itemId]);
     
+    await persistDatabase();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error:', error);

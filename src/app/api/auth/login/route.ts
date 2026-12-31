@@ -1,6 +1,6 @@
 // API route for login
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run } from '@/lib/db';
+import { get, run, persistDatabase } from '@/lib/db';
 import { verifyPassword } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
       path: '/',
     });
     
+    await persistDatabase();
     return response;
   } catch (error) {
     console.error('Login error:', error);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, getAll } from '@/lib/db';
+import { get, run, getAll, persistDatabase } from '@/lib/db';
 
 // GET /api/orders - return all orders (dev mode)
 export async function GET(request: NextRequest) {
@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
     
     run(`UPDATE orders SET total_amount = ? WHERE id = ?`, [total, orderId]);
     
+    await persistDatabase();
     return NextResponse.json({ 
       id: orderId, 
       order_number: orderNumber, 

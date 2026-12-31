@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { run } from '@/lib/db';
+import { run, persistDatabase } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,6 +21,7 @@ export async function POST(request: NextRequest) {
       [restaurant_id, JSON.stringify({ rating, comment })]
     );
     
+    await persistDatabase();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error:', error);
