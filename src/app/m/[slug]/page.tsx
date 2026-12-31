@@ -2,319 +2,391 @@
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { showSuccess } from '@/lib/toast';
+
+interface Category {
+  id: string;
+  name: string;
+}
+
+interface Item {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  category_id: string | null;
+  allergens: string;
+  is_available: number;
+  is_featured: number;
+}
+
+const MODE_LABEL: Record<string, string> = {
+  table: 'Table Ordering',
+  unified: 'View Menu',
+  hotel_room: 'Room Service',
+  hotel: 'Room Service',
+  self_select: 'Self-Select',
+  display_only: 'View Only',
+  tablet_kiosk: 'Kiosk Ordering',
+};
 
 export default function MenuPage() {
   const searchParams = useSearchParams();
   const slug = searchParams.get('restaurant') || '';
   const mode = searchParams.get('mode') || 'unified';
-  const lang = searchParams.get('lang') || 'en';
-  
+
+  const [restaurant, setRestaurant] = useState<any>(null);
   const [menu, setMenu] = useState<any>(null);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [items, setItems] = useState<any[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<any>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [cart, setCart] = useState<any[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
   const [orderType, setOrderType] = useState<'dine_in' | 'pickup' | 'delivery'>('dine_in');
   const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
   const [orderPlaced, setOrderPlaced] = useState(false);
+  const [placing, setPlacing] = useState(false);
 
-  // Fetch menu data based on slug
   useEffect(() => {
     async function loadMenu() {
       try {
-        // Load restaurant by slug
-        const restaurant = await fetch(`/api/restaurants/${slug}`).then(r => r.json()).catch(() => null);
-        
-        if (restaurant && restaurant.restaurant) {
-          const restaurantData = restaurant.restaurant;
-          setMenu(restaurantData);
-          
-          // Load menu
-          const menus = await fetch(`/api/restaurants/${slug}/menus`).then(r => r.json()).catch(() => null);
-          if (menus && menus.menus && menus.menus.length > 0) {
-            const menuId = menus.menus[0].id;
-            setMenu(menus.menus[0]);
-            
-            // Load categories
-            const cats = await fetch(`/api/restaurants/${slug}/menu/${menuId}/categories`).then(r => r.json()).catch(() => null);
-            if (cats && cats.categories) {
-              setCategories(cats.categories);
-            }
-            
-            // Load items
-            const itemsData = await fetch(`/api/restaurants/${slug}/menu/${menuId}/items`).then(r => r.json()).catch(() => null);
-            if (itemsData && itemsData.items) {
-              setItems(itemsData.items);
-            }
-          }
+        const rest = await fetch(`/api/restaurants/${slug}`).then(r => r.json()).catch(() => null);
+        if (rest?.restaurant) {
+          setRestaurant(rest.restaurant);
         }
-        setLoading(false);
+        const menus = await fetch(`/api/restaurants/${slug}/menus`).then(r => r.json()).catch(() => null);
+        if (menus?.menus?.length) {
+          setMenu(menus.menus[0]);
+          const menuId = menus.menus[0].id;
+          const cats = await fetch(`/api/restaurants/${slug}/menu/${menuId}/categories`).then(r => r.json()).catch(() => null);
+          if (cats?.categories) setCategories(cats.categories);
+          const itemsData = await fetch(`/api/restaurants/${slug}/menu/${menuId}/items`).then(r => r.json()).catch(() => null);
+          if (itemsData?.items) setItems(itemsData.items);
+        }
       } catch (err) {
         console.error('Failed to load menu:', err);
+      } finally {
         setLoading(false);
       }
     }
     loadMenu();
   }, [slug]);
 
-  // Get items for selected category
-  const displayedItems = selectedCategory 
-    ? items.filter(item => item.category_id === selectedCategory.id)
-    : items;
-
-  // Filter items by search term
-  const filteredItems = displayedItems.filter(item => 
-    item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    (item.description && item.description.toLowerCase().includes(searchTerm.toLowerCase()))
+  const displayedItems = selectedCategory ? items.filter(i => i.category_id === selectedCategory) : items;
+  const filteredItems = displayedItems.filter(i =>
+    i.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (i.description || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  // Add item to cart
-  const addToCart = (item: any) => {
-    const existing = cart.find(c => c.item_id === item.id);
-    if (existing) {
-      setCart(cart.map(c => c.item_id === item.id ? { ...c, quantity: c.quantity + 1 } : c));
-    } else {
-      setCart([...cart, { ...item, quantity: 1 }]);
-    }
+  const addToCart = (item: Item) => {
+    setCart(prev => {
+      const existing = prev.find(c => c.item_id === item.id);
+      if (existing) {
+        return prev.map(c => c.item_id === item.id ? { ...c, quantity: c.quantity + 1 } : c);
+      }
+      return [...prev, { ...item, item_id: item.id, quantity: 1 }];
+    });
+    showSuccess(`${item.name} added to your order.`, 1800);
   };
 
-  // Remove item from cart
-  const removeFromCart = (itemId: string) => {
-    setCart(cart.filter(c => c.item_id !== itemId));
+  const decrement = (itemId: string) => {
+    setCart(prev => prev.flatMap(c => {
+      if (c.item_id !== itemId) return [c];
+      if (c.quantity <= 1) return [];
+      return [{ ...c, quantity: c.quantity - 1 }];
+    }));
   };
 
-  // Place order
-  const handlePlaceOrder = async () => {
+  const increment = (itemId: string) => {
+    setCart(prev => prev.map(c => c.item_id === itemId ? { ...c, quantity: c.quantity + 1 } : c));
+  };
+
+  const subtotal = cart.reduce((sum: number, c: any) => sum + c.price * c.quantity, 0);
+  const cartCount = cart.reduce((sum: number, c: any) => sum + c.quantity, 0);
+
+  async function handlePlaceOrder() {
     if (cart.length === 0) return;
-    
+    setPlacing(true);
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          restaurant_id: menu?.restaurant_id || slug,
+          restaurant_id: restaurant?.id || slug,
           order_type: orderType,
           table_number: mode === 'table' ? 'Table' : undefined,
-          room_number: mode === 'hotel' ? 'Room' : undefined,
+          room_number: mode === 'hotel_room' ? 'Room' : undefined,
           customer_name: customerName || undefined,
-          customer_phone: customerPhone || undefined,
-          customer_email: customerEmail || undefined,
           notes: `Order via QR mode: ${mode}`,
           items: cart.map(item => ({
-            item_id: item.id,
+            item_id: item.item_id,
             quantity: item.quantity,
             unit_price: item.price,
           })),
         }),
       });
-      
       if (response.ok) {
         setOrderPlaced(true);
+        setCart([]);
+        setCartOpen(false);
       } else {
         const data = await response.json();
         alert(data.error || 'Failed to place order');
       }
     } catch (err) {
       alert('Error placing order');
+    } finally {
+      setPlacing(false);
     }
-  };
+  }
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-white">
         <div className="text-center">
-          <div className="loading-spinner mx-auto mb-4"></div>
-          <p>Loading menu...</p>
+          <div className="w-10 h-10 border-4 border-green-200 border-t-green-600 rounded-full animate-spin-slow mx-auto" />
+          <p className="mt-4 text-gray-500 text-sm">Plating your menu…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white text-gray-900">
-      {/* Header */}
-      <header className="border-b border-gray-200 bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-4">
-              {menu?.name ? (
-                <span className="text-xl font-bold text-gray-900">{menu.name}</span>
-              ) : (
-                <span className="text-gray-600 text-sm">QR Menu</span>
-              )}
-
-              {/* Mode indicator */}
-              <span className="text-sm px-2 py-1 rounded bg-green-100 text-green-800">
-                {mode === 'table' ? 'Table Ordering' : mode === 'hotel' ? 'Room Service' : mode === 'self_select' ? 'Self-Select' : 'View Only'}
-              </span>
-            </div>
-
-            {/* Language selector */}
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-gray-500">Lang:</span>
-              <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700">EN</span>
-            </div>
+    <div className="min-h-screen bg-gray-50 text-gray-900">
+      {/* Sticky header */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-gray-200">
+        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
+          <div className="min-w-0">
+            <h1 className="font-bold text-base truncate">{restaurant?.name || 'Menu'}</h1>
+            <p className="text-[11px] text-gray-500 -mt-0.5">{MODE_LABEL[mode] || 'View Menu'}</p>
           </div>
+          <button
+            onClick={() => setCartOpen(true)}
+            className="relative inline-flex items-center gap-1.5 rounded-full bg-green-600 text-white px-3.5 py-2 text-sm font-medium active:scale-95 transition"
+          >
+            <span>🛒</span>
+            <span>Cart</span>
+            {cartCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 h-5 min-w-5 px-1 rounded-full bg-orange-500 text-white text-[11px] font-bold flex items-center justify-center animate-pop-in">
+                {cartCount}
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
-      {/* Main content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Menu title */}
-        {menu && (
-          <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-gray-900">{menu.title}</h1>
-            {menu.description && (
-              <p className="text-gray-600 mt-2">{menu.description}</p>
-            )}
+      {/* Order confirmation */}
+      {orderPlaced && (
+        <div className="max-w-3xl mx-auto px-4 pt-4">
+          <div className="rounded-xl bg-green-50 border border-green-200 p-4 text-center animate-fade-in-up">
+            <div className="text-3xl mb-1">🎉</div>
+            <p className="font-bold text-green-800">Order placed!</p>
+            <p className="text-sm text-green-700 mt-1">We've sent it to the kitchen. Hang tight, deliciousness incoming.</p>
           </div>
-        )}
+        </div>
+      )}
 
-        <div className="flex lg:flex-grow lg:gap-6">
+      {/* Search */}
+      <div className="max-w-3xl mx-auto px-4 pt-4">
+        <input
+          type="search"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search the menu…"
+          className="input-field"
+        />
+      </div>
 
-          {/* Categories */}
-          <div className="w-full lg:w-64 space-y-1">
+      {/* Category chips */}
+      {categories.length > 0 && (
+        <div className="max-w-3xl mx-auto px-4 pt-3">
+          <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4">
             <button
               onClick={() => setSelectedCategory(null)}
-              className={`px-3 py-1.5 rounded text-sm font-medium text-gray-600 border bg-white hover:border-gray-300 hover:text-gray-900 transition ${!selectedCategory ? 'border-green-500 text-green-500' : ''}`}
+              className={`shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border transition ${
+                !selectedCategory ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-200 text-gray-700'
+              }`}
             >
-              All Items
+              All
             </button>
-            
-            {categories.map((cat: any) => (
+            {categories.map(cat => (
               <button
                 key={cat.id}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1.5 rounded text-sm font-medium text-gray-600 border bg-white hover:border-gray-300 hover:text-gray-900 transition ${selectedCategory?.id === cat.id ? 'border-green-500 text-green-500' : ''}`}
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border transition ${
+                  selectedCategory === cat.id ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-200 text-gray-700'
+                }`}
               >
                 {cat.name}
               </button>
             ))}
           </div>
+        </div>
+      )}
 
-          {/* Items grid */}
-          <div className="flex-1 space-y-4">
-            {filteredItems.map((item: any) => {
-              const itemPrice = item.price || 0;
-              const displayedName = item.name;
-              
-              return (
-                <div key={item.id} className="border rounded-lg p-4 hover:shadow-md transition">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-gray-900 text-sm truncate max-w-xs line-clamp-1">
-                      {displayedName}
-                    </span>
-                    {item.allergens && item.allergens.length > 0 && (
-                      <span className="text-xs font-medium text-red-600">
-                        {item.allergens.join(', ')}
-                      </span>
-                    )}
+      {/* Items */}
+      <main className="max-w-3xl mx-auto px-4 py-4 pb-28 space-y-3">
+        {filteredItems.length === 0 && (
+          <div className="text-center py-16 text-gray-500">
+            <div className="text-4xl mb-2">🍳</div>
+            <p>Nothing here yet — try another search.</p>
+          </div>
+        )}
+        {filteredItems.map((item, idx) => {
+          const inCart = cart.find(c => c.item_id === item.id);
+          const allergens: string[] = (() => {
+            try { return JSON.parse(item.allergens || '[]'); } catch { return []; }
+          })();
+          return (
+            <div
+              key={item.id}
+              className="bg-white rounded-xl border border-gray-200 p-3.5 flex gap-3 animate-fade-in-up"
+              style={{ animationDelay: `${Math.min(idx * 30, 300)}ms` }}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-semibold text-[15px] leading-tight">{item.name}</h3>
+                  {item.is_featured === 1 && <span className="text-xs">⭐</span>}
+                </div>
+                {item.description && (
+                  <p className="text-sm text-gray-500 mt-0.5 line-clamp-2">{item.description}</p>
+                )}
+                {allergens.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {allergens.map(a => (
+                      <span key={a} className="text-[10px] px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-100">{a}</span>
+                    ))}
                   </div>
-                  
-                  <p className="text-sm text-gray-500 line-clamp-2 mb-3">
-                    {item.description || 'No description available'}
-                  </p>
-                  
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-green-600">${itemPrice.toFixed(2)}</span>
-                    
+                )}
+                <div className="flex items-center justify-between mt-2.5">
+                  <span className="font-bold text-green-600 text-lg">${(item.price || 0).toFixed(2)}</span>
+                  {inCart ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => decrement(item.id)}
+                        className="w-8 h-8 rounded-full bg-gray-100 text-gray-700 font-bold active:scale-90 transition"
+                        aria-label="Remove one"
+                      >−</button>
+                      <span className="w-6 text-center font-semibold">{inCart.quantity}</span>
+                      <button
+                        onClick={() => increment(item.id)}
+                        className="w-8 h-8 rounded-full bg-green-600 text-white font-bold active:scale-90 transition"
+                        aria-label="Add one"
+                      >+</button>
+                    </div>
+                  ) : (
                     <button
                       onClick={() => addToCart(item)}
-                      className="px-3 py-1.5 text-sm font-medium rounded bg-green-600 text-white hover:bg-green-700 transition"
+                      className="px-3.5 py-1.5 rounded-full bg-green-600 text-white text-sm font-medium active:scale-95 transition"
                     >
-                      Add to Order
+                      Add
                     </button>
-                  </div>
+                  )}
                 </div>
-              );
-            })}
-
-            {filteredItems.length === 0 && (
-              <div className="text-center py-12">
-                <p className="text-gray-600">No items found</p>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right side: Cart & Order Summary */}
-        <div className="w-full lg:w-80 bg-white rounded-lg shadow p-6 border border-gray-200">
-          <h3 className="text-lg font-bold mb-6">Your Order</h3>
-
-          {/* Order Type Selector */}
-          <div className="mb-6">
-            <h4 className="text-sm font-medium text-gray-600 mb-3">Order Type</h4>
-            <div className="flex space-x-2">
-              <button
-                onClick={() => setOrderType('dine_in')}
-                className={`px-3 py-1.5 rounded border-2 text-sm ${orderType === 'dine_in' ? 'border-green-600 text-green-600' : 'border-transparent text-gray-600'}`}
-              >
-                Dine In
-              </button>
-              <button
-                onClick={() => setOrderType('pickup')}
-                className={`px-3 py-1.5 rounded border-2 text-sm ${orderType === 'pickup' ? 'border-green-600 text-green-600' : 'border-transparent text-gray-600'}`}
-              >
-                Pickup
-              </button>
-              <button
-                onClick={() => setOrderType('delivery')}
-                className={`px-3 py-1.5 rounded border-2 text-sm ${orderType === 'delivery' ? 'border-green-600 text-green-600' : 'border-transparent text-gray-600'}`}
-              >
-                Delivery
-              </button>
             </div>
-          </div>
-
-          {/* Cart Items Summary */}
-          <div className="mb-6">
-            {cart.length === 0 ? (
-              <p className="text-gray-500 text-sm text-center">No items in order</p>
-            ) : (
-              <div className="space-y-2">
-                {cart.map((item: any) => (
-                  <div key={item.item_id} className="flex items-center justify-between text-sm">
-                    <span className="font-medium">{item.name}</span>
-                    <span className="text-gray-500">${(item.price * item.quantity).toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Order Summary */}
-          <div className="pt-4 border-t border-gray-200">
-            <div className="flex justify-between text-sm text-gray-600 mb-2">
-              <span>Subtotal</span>
-              <span>${(cart.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0)).toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between font-medium text-gray-900">
-              <span>Total (incl. 10% tax)</span>
-              <span>${(cart.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0) * 1.1).toFixed(2)}</span>
-            </div>
-          </div>
-
-          {/* Place Order Button */}
-          <button
-            onClick={handlePlaceOrder}
-            disabled={cart.length === 0}
-            className="w-full py-3 bg-green-600 text-white rounded-md text-lg font-medium hover:bg-green-700 transition disabled:opacity-50 mt-6"
-          >
-            {cart.length === 0 ? 'Add items first' : 'Place Order'}
-          </button>
-
-          {orderPlaced && (
-            <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-md text-center">
-              <p className="text-green-700 font-medium">Order placed!</p>
-              <p className="text-sm text-green-600 mt-1">Check dashboard for details.</p>
-            </div>
-          )}
-        </div>
+          );
+        })}
       </main>
+
+      {/* Sticky cart bar */}
+      {cartCount > 0 && !cartOpen && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 p-3 bg-gradient-to-t from-white via-white/95 to-transparent">
+          <div className="max-w-3xl mx-auto">
+            <button
+              onClick={() => setCartOpen(true)}
+              className="w-full flex items-center justify-between rounded-xl bg-green-600 text-white px-4 py-3.5 shadow-lg active:scale-[0.99] transition animate-fade-in-up"
+            >
+              <span className="font-semibold">View cart · {cartCount} item{cartCount > 1 ? 's' : ''}</span>
+              <span className="font-bold">${subtotal.toFixed(2)}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cart drawer */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-40 flex justify-end">
+          <div className="absolute inset-0 bg-black/40 animate-in" onClick={() => setCartOpen(false)} />
+          <div className="relative w-full max-w-md bg-white h-full flex flex-col animate-fade-in-up shadow-2xl">
+            <div className="flex items-center justify-between px-4 h-14 border-b border-gray-200">
+              <h2 className="font-bold">Your order</h2>
+              <button onClick={() => setCartOpen(false)} className="text-gray-500 text-2xl leading-none px-2">×</button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+              {cart.length === 0 ? (
+                <div className="text-center py-16 text-gray-500">
+                  <p>Your cart is empty. Let's fix that.</p>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-600 mb-2">Order type</h3>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['dine_in', 'pickup', 'delivery'] as const).map(t => (
+                        <button
+                          key={t}
+                          onClick={() => setOrderType(t)}
+                          className={`py-2 rounded-lg border-2 text-sm font-medium capitalize transition ${
+                            orderType === t ? 'border-green-600 text-green-700 bg-green-50' : 'border-gray-200 text-gray-600'
+                          }`}
+                        >
+                          {t.replace('_', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {cart.map(c => (
+                      <div key={c.item_id} className="flex items-center gap-3 bg-gray-50 rounded-lg p-2.5">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm truncate">{c.name}</p>
+                          <p className="text-xs text-gray-500">${c.price.toFixed(2)}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => decrement(c.item_id)} className="w-7 h-7 rounded-full bg-white border border-gray-200 font-bold active:scale-90">−</button>
+                          <span className="w-5 text-center text-sm font-semibold">{c.quantity}</span>
+                          <button onClick={() => increment(c.item_id)} className="w-7 h-7 rounded-full bg-green-600 text-white font-bold active:scale-90">+</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div>
+                    <label htmlFor="cust-name" className="block text-sm font-semibold text-gray-600 mb-1">Name (optional)</label>
+                    <input
+                      id="cust-name"
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="So we know who to call"
+                      className="input-field"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="border-t border-gray-200 p-4 space-y-3">
+              <div className="flex justify-between text-sm text-gray-600">
+                <span>Subtotal</span>
+                <span>${subtotal.toFixed(2)}</span>
+              </div>
+              <button
+                onClick={handlePlaceOrder}
+                disabled={cart.length === 0 || placing}
+                className="w-full py-3.5 rounded-xl bg-green-600 text-white font-semibold text-base disabled:opacity-50 active:scale-[0.99] transition"
+              >
+                {placing ? 'Sending to kitchen…' : cart.length === 0 ? 'Add something tasty first' : `Place order · $${subtotal.toFixed(2)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
