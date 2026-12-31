@@ -84,6 +84,7 @@ src/
 ├── lib/
 │   ├── db.ts             # SQLite schema, CRUD helpers, Blob snapshot persistence
 │   ├── auth.ts           # Password hashing + session tokens
+│   ├── ownership.ts      # Owner/guest authorization helpers shared by API routes
 │   └── toast.ts          # Toast store
 └── proxy.ts              # Request middleware (no forced-auth redirects)
 ```
@@ -102,21 +103,27 @@ Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_
 | GET | /api/auth/me | Current session user |
 | POST | /api/restaurants | Create restaurant (guest or signed-in; creates default menu) |
 | GET | /api/restaurants | List restaurants for current owner |
-| GET | /api/restaurants/[slug] | Get restaurant by slug |
-| POST | /api/restaurants/[slug]/menus | Create menu |
+| GET | /api/restaurants/[slug] | Get public restaurant info (never exposes owner fields) |
+| PATCH | /api/restaurants/[slug] | Update restaurant settings (owner only) |
+| POST | /api/restaurants/[slug]/menus | Create menu (owner only) |
 | GET | /api/restaurants/[slug]/menus | List menus |
 | GET | /api/restaurants/[slug]/menu/[menuId]/categories | List categories |
-| POST | /api/restaurants/[slug]/menu/[menuId]/categories | Create category |
+| POST | /api/restaurants/[slug]/menu/[menuId]/categories | Create category (owner only) |
 | GET | /api/restaurants/[slug]/menu/[menuId]/items | List items |
-| POST | /api/menus/[menuId]/categories | Create category |
-| POST | /api/menus/[menuId]/items | Create item |
+| POST | /api/menus/[menuId]/categories | Create category (owner only) |
+| POST | /api/menus/[menuId]/items | Create item (owner only) |
 | GET | /api/menus/[menuId]/items | List items |
-| DELETE | /api/menus/[menuId]/items/[itemId] | Delete item |
-| POST | /api/orders | Create order |
-| GET | /api/orders/[restaurantSlug] | List orders |
-| PATCH | /api/orders/[restaurantSlug] | Update order status |
-| POST | /api/qr-codes/[slug]/generate | Generate QR code |
-| GET | /api/qr-codes/[slug] | List QR codes |
+| PATCH | /api/menus/[menuId]/items/[itemId] | Edit item, toggle availability, feature, allergens, dietary tags (owner only) |
+| DELETE | /api/menus/[menuId]/items/[itemId] | Remove item from the menu (owner only; order history is preserved) |
+| POST | /api/orders | Place an order — prices are resolved server-side; unavailable/foreign items are rejected |
+| GET | /api/orders/[restaurantSlug] | List orders with line items (owner only) |
+| PATCH | /api/orders/[restaurantSlug] | Update order status (owner only) |
+| POST | /api/qr-codes/[slug]/generate | Generate QR code (owner only) |
+| GET | /api/qr-codes/[slug] | List QR codes (owner only) |
+
+### Ownership & authorization
+
+Every mutating endpoint and every private read goes through `src/lib/ownership.ts` (`canManageRestaurant`). Access is granted to either the signed-in owner (`user_id`) or the guest browser holding the matching `owner_key` cookie. Unauthorized requests return `403`. Public menu data is served without any owner credentials, and order creation resolves item prices from the database rather than trusting client-supplied totals.
 
 ## Database Schema
 

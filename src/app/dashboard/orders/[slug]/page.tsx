@@ -32,6 +32,7 @@ interface Order {
   table_number?: string | null;
   room_number?: string | null;
   notes?: string | null;
+  items?: { item_id: string; name: string; quantity: number; unit_price: number; notes?: string | null }[];
 }
 
 const FILTERS = [
@@ -116,6 +117,9 @@ export default function OrdersPage() {
   }, [slug]);
 
   async function updateStatus(order: Order, status: string) {
+    if (status === 'CANCELLED' && !confirm(`Cancel order #${order.order_number}? The guest won't be notified automatically.`)) {
+      return;
+    }
     setUpdatingId(order.id);
     try {
       const res = await fetch(`/api/orders/${slug}`, {
@@ -228,21 +232,21 @@ export default function OrdersPage() {
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="card rounded-[1.6rem] p-4 sm:p-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Waiting</p>
-            <p className="mt-2 text-[2rem] font-bold leading-none tracking-[-0.04em]">{pending}</p>
+            <p className="mt-2 text-[clamp(1.6rem,7vw,2rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{pending}</p>
             <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/40">
               <Clock className="h-3 w-3" /> Needs accepting
             </p>
           </div>
           <div className="card rounded-[1.6rem] p-4 sm:p-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">In the kitchen</p>
-            <p className="mt-2 text-[2rem] font-bold leading-none tracking-[-0.04em]">{preparing}</p>
+            <p className="mt-2 text-[clamp(1.6rem,7vw,2rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{preparing}</p>
             <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/40">
               <ChefHat className="h-3 w-3" /> Being prepared
             </p>
           </div>
           <div className="card rounded-[1.6rem] p-4 sm:p-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Served</p>
-            <p className="mt-2 text-[2rem] font-bold leading-none tracking-[-0.04em]">{completed}</p>
+            <p className="mt-2 text-[clamp(1.6rem,7vw,2rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{completed}</p>
             <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/40">
               <CircleCheck className="h-3 w-3" /> Completed orders
             </p>
@@ -254,7 +258,7 @@ export default function OrdersPage() {
               style={{ background: 'radial-gradient(circle, #c9f24d55, transparent 70%)' }}
             />
             <p className="relative font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">Revenue</p>
-            <p className="relative mt-2 text-[1.9rem] font-bold leading-none tracking-[-0.04em] text-lime">
+            <p className="relative mt-2 break-words text-[clamp(1.15rem,5.2vw,1.9rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums">
               ${revenue.toFixed(2)}
             </p>
             <p className="relative mt-1.5 flex items-center gap-1 text-[11px] text-white/40">
@@ -264,14 +268,14 @@ export default function OrdersPage() {
         </div>
 
         {/* Filters */}
-        <div id="orders" className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0 scroll-mt-24">
+        <div id="orders" className="no-scrollbar -mx-5 mb-5 flex scroll-mt-24 gap-2 overflow-x-auto px-5 sm:mx-0 sm:px-0">
           {FILTERS.map(f => {
             const active = filter === f.id;
             return (
               <button
                 key={f.id}
                 onClick={() => setFilter(f.id)}
-                className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[12.5px] font-semibold transition active:scale-95 ${
                   active
                     ? 'bg-ink text-lime shadow-[0_10px_24px_-12px_rgba(11,11,12,0.8)]'
                     : 'border border-ink/10 bg-white/60 text-ink/60 hover:bg-white'
@@ -316,7 +320,7 @@ export default function OrdersPage() {
             )}
           </div>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filtered.map((order, idx) => {
               const type = TYPE_META[order.order_type] || { icon: Receipt, label: order.order_type?.replace('_', ' ') || 'Order' };
               const TypeIcon = type.icon;
@@ -327,20 +331,22 @@ export default function OrdersPage() {
                   className="card card-hover flex flex-col rounded-[1.9rem] p-5 animate-fade-in-up"
                   style={{ animationDelay: `${Math.min(idx * 45, 270)}ms` }}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[1.1rem] bg-ink font-mono text-[13px] font-semibold text-lime">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-11 min-w-[52px] shrink-0 items-center justify-center rounded-[1.1rem] bg-ink px-2 font-mono text-[11.5px] font-semibold text-lime">
                         #{order.order_number}
                       </span>
-                      <div>
-                        <p className="text-[15px] font-bold leading-tight tracking-[-0.01em]">
+                      <div className="min-w-0">
+                        <p className="truncate text-[15px] font-bold leading-tight tracking-[-0.01em]">
                           {order.customer_name || 'Guest'}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-ink/45">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[11.5px] text-ink/50">
                           <TypeIcon className="h-3 w-3 shrink-0" />
-                          {type.label}
-                          {order.table_number ? ` · Table ${order.table_number}` : ''}
-                          {order.room_number ? ` · Room ${order.room_number}` : ''}
+                          <span>
+                            {type.label}
+                            {order.table_number ? ` · Table ${order.table_number}` : ''}
+                            {order.room_number ? ` · Room ${order.room_number}` : ''}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -366,8 +372,24 @@ export default function OrdersPage() {
                     </div>
                   </div>
 
+                  {order.items && order.items.length > 0 && (
+                    <ul className="mt-3 space-y-1.5 border-t border-ink/[0.06] pt-3">
+                      {order.items.map((line, i) => (
+                        <li key={`${line.item_id}-${i}`} className="flex items-start justify-between gap-3 text-[12.5px] leading-snug">
+                          <span className="flex min-w-0 items-start gap-2 text-ink/75">
+                            <span className="shrink-0 font-mono text-[11px] font-semibold text-ink">{line.quantity}×</span>
+                            <span className="min-w-0 break-words">{line.name}</span>
+                          </span>
+                          <span className="shrink-0 font-medium tabular-nums text-ink/55">
+                            ${(line.unit_price * line.quantity).toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
                   {order.notes && (
-                    <p className="mt-2.5 line-clamp-2 rounded-2xl border border-dashed border-ink/10 px-3 py-2 text-[11.5px] leading-snug text-ink/45">
+                    <p className="mt-2.5 line-clamp-2 rounded-2xl border border-dashed border-ink/10 px-3 py-2 text-[11.5px] leading-snug text-ink/50">
                       {order.notes}
                     </p>
                   )}
@@ -385,7 +407,7 @@ export default function OrdersPage() {
                         <button
                           onClick={() => updateStatus(order, 'CANCELLED')}
                           disabled={busy}
-                          className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/50 transition hover:bg-coral hover:text-white disabled:opacity-50"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/50 transition hover:bg-coral hover:text-white active:scale-95 disabled:opacity-50"
                           aria-label={`Cancel order ${order.order_number}`}
                         >
                           <X className="h-4 w-4" />

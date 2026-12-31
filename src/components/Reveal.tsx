@@ -16,10 +16,29 @@ export default function Reveal({ children, delay = 0, className = '' }: RevealPr
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+
+    // Respect reduced motion — never leave content hidden.
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setVisible(true);
+      return;
+    }
+
+    // If it's already in (or near) the first viewport on mount, reveal immediately.
+    const rect = el.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    if (rect.top < vh * 0.95) {
+      setVisible(true);
+      return;
+    }
+
     if (typeof IntersectionObserver === 'undefined') {
       setVisible(true);
       return;
     }
+
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -27,10 +46,18 @@ export default function Reveal({ children, delay = 0, className = '' }: RevealPr
           io.disconnect();
         }
       },
-      { threshold: 0.08, rootMargin: '0px 0px -48px 0px' }
+      { threshold: 0.01, rootMargin: '0px 0px 0px 0px' }
     );
     io.observe(el);
-    return () => io.disconnect();
+
+    // Safety net: if the observer hasn't fired within 2.5s (e.g. a fast
+    // programmatic scroll or a tall block), reveal so content is never lost.
+    const fallback = window.setTimeout(() => setVisible(true), 2500);
+
+    return () => {
+      io.disconnect();
+      window.clearTimeout(fallback);
+    };
   }, []);
 
   return (

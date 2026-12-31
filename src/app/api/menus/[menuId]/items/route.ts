@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, getAll, persistDatabase, syncDatabase } from '@/lib/db';
+import { canManageRestaurant, forbidden, getRestaurantByMenuId } from '@/lib/ownership';
 
 export async function GET(
   request: NextRequest,
@@ -8,7 +9,7 @@ export async function GET(
   await syncDatabase();
   try {
     const { menuId } = await params;
-    const items = getAll('SELECT * FROM items WHERE menu_id = ? ORDER BY sort_order', [menuId]);
+    const items = getAll('SELECT * FROM items WHERE menu_id = ? ORDER BY sort_order, created_at', [menuId]);
     return NextResponse.json({ items });
   } catch (error) {
     console.error('Error:', error);
@@ -24,16 +25,30 @@ export async function POST(
   try {
     const { menuId } = await params;
     const { name, description, price, category_id, allergens, dietary_tags, is_available, is_featured } = await request.json();
-    
-    if (!name || price === undefined) {
+
+    if (!name || !String(name).trim() || price === undefined || price === null || price === '') {
       return NextResponse.json({ error: 'Name and price required' }, { status: 400 });
     }
-    
+
+    const numericPrice = Number(price);
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      return NextResponse.json({ error: 'Price must be a positive number' }, { status: 400 });
+    }
+
     const menu = get('SELECT * FROM menus WHERE id = ?', [menuId]);
     if (!menu) {
       return NextResponse.json({ error: 'Menu not found' }, { status: 404 });
     }
-    
+    if (!canManageRestaurant(request, getRestaurantByMenuId(menuId))) return forbidden();
+
+    // Only accept a category that belongs to this menu
+    if (category_id) {
+      const category = get<{ id: string }>('SELECT id FROM categories WHERE id = ? AND menu_id = ?', [category_id, menuId]);
+      if (!category) {
+        return NextResponse.json({ error: 'Category not found in this menu' }, { status: 400 });
+      }
+    }
+
     const id = crypto.randomUUID();
     run(
       `INSERT INTO items (id, menu_id, category_id, name, description, price, allergens, dietary_tags, is_available, is_featured)
@@ -42,18 +57,18 @@ export async function POST(
         id,
         menuId,
         category_id || null,
-        name,
+        String(name).trim(),
         description || null,
-        price,
-        JSON.stringify(allergens || []),
-        JSON.stringify(dietary_tags || []),
+        numericPrice,
+        JSON.stringify(Array.isArray(allergens) ? allergens : []),
+        JSON.stringify(Array.isArray(dietary_tags) ? dietary_tags : []),
         is_available !== false ? 1 : 0,
         is_featured ? 1 : 0
       ]
     );
-    
+
     await persistDatabase();
-    return NextResponse.json({ id, name, price });
+    return NextResponse.json({ id, name: String(name).trim(), price: numericPrice });
   } catch (error) {
     console.error('Error:', error);
     return NextResponse.json({ error: 'Failed' }, { status: 500 });

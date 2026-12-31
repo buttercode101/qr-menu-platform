@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { canManageRestaurant, forbidden } from '@/lib/ownership';
 
 // POST /api/qr-codes/[slug]/generate
 // Generates a QR code image for the given content and stores a record
@@ -13,13 +14,14 @@ export async function POST(
     const { slug } = await params;
     const { mode, target_url } = await request.json();
 
-    const restaurant = get<{ id: string; name: string }>(
-      'SELECT id, name FROM restaurants WHERE slug = ?',
+    const restaurant = get<{ id: string; name: string; user_id: string | null; owner_key: string | null }>(
+      'SELECT id, name, user_id, owner_key FROM restaurants WHERE slug = ?',
       [slug]
     );
     if (!restaurant) {
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     }
+    if (!canManageRestaurant(request, restaurant)) return forbidden();
 
     if (!target_url) {
       return NextResponse.json({ error: 'target_url is required' }, { status: 400 });

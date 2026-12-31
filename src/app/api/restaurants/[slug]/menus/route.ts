@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { canManageRestaurant, forbidden } from '@/lib/ownership';
 
 export async function GET(
   request: NextRequest,
@@ -31,10 +32,11 @@ export async function POST(
     const { slug } = await params;
     const { title, description } = await request.json();
     
-    const restaurant = get<{ id: string }>('SELECT * FROM restaurants WHERE slug = ?', [slug]);
+    const restaurant = get<{ id: string; user_id: string | null; owner_key: string | null }>('SELECT * FROM restaurants WHERE slug = ?', [slug]);
     if (!restaurant) {
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     }
+    if (!canManageRestaurant(request, restaurant)) return forbidden();
     
     const menuId = crypto.randomUUID();
     run(

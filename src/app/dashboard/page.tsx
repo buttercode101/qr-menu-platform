@@ -165,19 +165,31 @@ export default function DashboardPage() {
       </div>
 
       {/* Mobile top bar */}
-      <header className="glass-bar sticky top-3 z-40 mx-3 flex h-14 items-center justify-between rounded-full px-4 lg:hidden">
-        <Logo size="sm" href="/dashboard" />
-        <div className="flex items-center gap-2">
-          {user ? (
-            <button onClick={handleSignOut} className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60" aria-label="Sign out">
-              <LogOut className="h-4 w-4" />
-            </button>
-          ) : (
-            <Link href="/login" className="chip chip-glass chip-mono">Sign in</Link>
-          )}
-          <Link href="/dashboard/onboarding" className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-lime" aria-label="New restaurant">
-            <Plus className="h-4 w-4" />
-          </Link>
+      <header className="sticky top-0 z-40 bg-gradient-to-b from-paper via-paper/95 to-transparent px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden">
+        <div className="glass-bar flex h-14 items-center justify-between rounded-full pl-4 pr-2">
+          <Logo size="sm" href="/dashboard" />
+          <div className="flex items-center gap-1.5">
+            {user ? (
+              <button
+                onClick={handleSignOut}
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-paper active:scale-95"
+                aria-label="Sign out"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            ) : (
+              <Link href="/login" className="inline-flex h-10 items-center rounded-full border border-ink/10 bg-white/50 px-3.5 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-ink/70 transition hover:bg-white hover:text-ink">
+                Sign in
+              </Link>
+            )}
+            <Link
+              href="/dashboard/onboarding"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-ink text-lime transition active:scale-95"
+              aria-label="Add a restaurant"
+            >
+              <Plus className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -361,9 +373,29 @@ export default function DashboardPage() {
           ) : (
             selectedRestaurant && (
               <div className="space-y-5">
+                {/* Restaurant switcher on phones */}
+                {restaurants.length > 1 && (
+                  <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 py-0.5 lg:hidden">
+                    {restaurants.map(r => (
+                      <button
+                        key={r.id}
+                        onClick={() => setSelectedRestaurant(r)}
+                        className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          r.id === selectedRestaurant.id
+                            ? 'bg-lime text-ink ring-1 ring-ink/80'
+                            : 'border border-ink/10 bg-white/60 text-ink/65'
+                        }`}
+                      >
+                        <Store className="h-3.5 w-3.5" />
+                        {r.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {/* Greeting header */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                  <div>
+                  <div className="min-w-0">
                     <p className="eyebrow">
                       <span className="h-1.5 w-1.5 rounded-full bg-lime" />
                       {greeting()}, chef
@@ -377,7 +409,7 @@ export default function DashboardPage() {
                       Here&apos;s what&apos;s cooking today.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/dashboard/menu/${selectedRestaurant.slug}`} className="btn-outline btn-sm">
                       <UtensilsCrossed className="h-3.5 w-3.5" /> Edit menu
                     </Link>
@@ -396,7 +428,7 @@ export default function DashboardPage() {
                         key={item.label}
                         href={item.href}
                         target={item.external ? '_blank' : undefined}
-                        className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-[12.5px] font-semibold transition ${
+                        className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold transition active:scale-95 ${
                           item.active ? 'bg-ink text-lime' : 'border border-ink/10 bg-white/60 text-ink/65'
                         }`}
                       >
@@ -421,7 +453,7 @@ export default function DashboardPage() {
                         <Receipt className="h-4 w-4" />
                       </span>
                     </div>
-                    <p className="mt-3 text-[2.4rem] font-bold leading-none tracking-[-0.04em]">{orders.length}</p>
+                    <p className="mt-3 text-[clamp(1.8rem,7.5vw,2.4rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{orders.length}</p>
                     <p className="mt-2 text-[11.5px] text-ink/45">All time</p>
                   </div>
 
@@ -432,7 +464,7 @@ export default function DashboardPage() {
                         <Clock className="h-4 w-4 text-amber-700" />
                       </span>
                     </div>
-                    <p className="mt-3 text-[2.4rem] font-bold leading-none tracking-[-0.04em]">{pending}</p>
+                    <p className="mt-3 text-[clamp(1.8rem,7.5vw,2.4rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{pending}</p>
                     <p className="mt-2 text-[11.5px] text-ink/45">{pending > 0 ? 'Waiting for you' : 'All caught up'}</p>
                   </div>
 
@@ -443,7 +475,7 @@ export default function DashboardPage() {
                         <CircleCheck className="h-4 w-4 text-ink" />
                       </span>
                     </div>
-                    <p className="mt-3 text-[2.4rem] font-bold leading-none tracking-[-0.04em]">{completedOrders.length}</p>
+                    <p className="mt-3 text-[clamp(1.8rem,7.5vw,2.4rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{completedOrders.length}</p>
                     <p className="mt-2 text-[11.5px] text-ink/45">Orders served</p>
                   </div>
 
@@ -459,7 +491,7 @@ export default function DashboardPage() {
                         <TrendingUp className="h-4 w-4" />
                       </span>
                     </div>
-                    <p className="relative mt-3 text-[2.2rem] font-bold leading-none tracking-[-0.04em] text-lime">
+                    <p className="relative mt-3 break-words text-[clamp(1.1rem,5vw,2.2rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums">
                       ${revenue.toFixed(2)}
                     </p>
                     <p className="relative mt-2 text-[11.5px] text-white/40">From completed orders</p>
@@ -467,7 +499,7 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Quick actions bento */}
-                <div className="grid gap-3.5 lg:grid-cols-12 lg:gap-4">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 lg:gap-4">
                   <Link
                     href={`/dashboard/menu/${selectedRestaurant.slug}`}
                     className="group relative col-span-1 overflow-hidden rounded-[2rem] bg-lime p-6 ring-1 ring-ink/90 transition duration-500 hover:-translate-y-1 hover:shadow-[0_30px_60px_-28px_rgba(160,205,30,0.9)] sm:p-7 lg:col-span-5"
@@ -550,21 +582,21 @@ export default function DashboardPage() {
 
                 {/* Recent orders */}
                 <div className="card overflow-hidden rounded-[2rem]">
-                  <div className="flex items-center justify-between px-6 py-5">
-                    <div>
+                  <div className="flex items-center justify-between gap-2 px-4 py-4 sm:px-6 sm:py-5">
+                    <div className="min-w-0">
                       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">Kitchen feed</p>
                       <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">Recent orders</h2>
                     </div>
                     <Link
                       href={`/dashboard/orders/${selectedRestaurant.slug}`}
-                      className="btn-outline btn-sm"
+                      className="btn-outline btn-sm shrink-0"
                     >
                       View all <ArrowUpRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
 
                   {orders.length === 0 ? (
-                    <div className="border-t border-ink/[0.06] px-6 py-14 text-center">
+                    <div className="border-t border-ink/[0.06] px-5 py-12 text-center sm:px-6 sm:py-14">
                       <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-[30%] bg-ink text-lime">
                         <Bell className="h-6 w-6" />
                       </span>
@@ -586,24 +618,31 @@ export default function DashboardPage() {
                       {orders.slice(0, 6).map(o => (
                         <li
                           key={o.id}
-                          className="flex flex-wrap items-center gap-3 border-b border-ink/[0.05] px-6 py-4 transition last:border-0 hover:bg-white/40 sm:flex-nowrap"
+                          className="flex items-center gap-3 border-b border-ink/[0.05] px-4 py-3.5 transition last:border-0 hover:bg-white/40 sm:px-6 sm:py-4"
                         >
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ink/[0.05] font-mono text-[11px] font-semibold">
+                          <span className="flex h-10 min-w-[46px] shrink-0 items-center justify-center rounded-2xl bg-ink/[0.05] px-2 font-mono text-[11px] font-semibold">
                             #{o.order_number}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <div className="flex min-w-0 items-center gap-x-2">
                               <p className="truncate text-sm font-semibold">{o.customer_name || 'Guest order'}</p>
-                              <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-medium capitalize text-ink/50">
+                              <span className="hidden shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-medium capitalize text-ink/50 sm:inline">
                                 {o.order_type?.replace('_', ' ')}
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11.5px] text-ink/40">{timeAgo(o.created_at)}</p>
+                            <p className="mt-0.5 text-[11.5px] text-ink/45">
+                              {timeAgo(o.created_at)}
+                              <span className="capitalize sm:hidden"> · {o.order_type?.replace('_', ' ')}</span>
+                            </p>
                           </div>
-                          <span className={`chip ${STATUS_STYLE[o.status] || 'bg-ink/5 text-ink/60'}`}>{o.status}</span>
-                          <span className="w-20 text-right text-sm font-bold tracking-tight">
-                            ${(o.total_amount || 0).toFixed(2)}
-                          </span>
+                          <div className="flex shrink-0 flex-col items-end gap-1.5">
+                            <span className="text-sm font-bold tracking-tight tabular-nums">
+                              ${(o.total_amount || 0).toFixed(2)}
+                            </span>
+                            <span className={`chip !px-2 !py-0.5 !text-[10px] ${STATUS_STYLE[o.status] || 'bg-ink/5 text-ink/60'}`}>
+                              {o.status}
+                            </span>
+                          </div>
                         </li>
                       ))}
                     </ul>

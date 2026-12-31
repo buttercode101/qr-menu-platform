@@ -110,6 +110,8 @@ export default function MenuPage() {
   const [cartOpen, setCartOpen] = useState(false);
   const [orderType, setOrderType] = useState<'dine_in' | 'pickup' | 'delivery'>('dine_in');
   const [customerName, setCustomerName] = useState('');
+  const [tableNumber, setTableNumber] = useState('');
+  const [roomNumber, setRoomNumber] = useState('');
   const [orderNumber, setOrderNumber] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
 
@@ -142,6 +144,23 @@ export default function MenuPage() {
     if (slug) loadMenu();
     else setLoading(false);
   }, [slug]);
+
+  // Keep the page still behind the cart sheet, and let Escape close it.
+  useEffect(() => {
+    if (!cartOpen && orderNumber === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (orderNumber !== null) setOrderNumber(null);
+      else setCartOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [cartOpen, orderNumber]);
 
   const categoryName = (id: string | null) => categories.find(c => c.id === id)?.name || '';
 
@@ -183,6 +202,7 @@ export default function MenuPage() {
 
   const subtotal = cart.reduce((sum, c) => sum + c.price * c.quantity, 0);
   const cartCount = cart.reduce((sum, c) => sum + c.quantity, 0);
+  const isRoomService = mode === 'hotel_room' || mode === 'hotel';
 
   async function handlePlaceOrder() {
     if (cart.length === 0) return;
@@ -194,9 +214,9 @@ export default function MenuPage() {
         body: JSON.stringify({
           restaurant_id: restaurant?.id || slug,
           order_type: orderType,
-          table_number: mode === 'table' ? 'Table' : undefined,
-          room_number: mode === 'hotel_room' ? 'Room' : undefined,
-          customer_name: customerName || undefined,
+          table_number: orderType === 'dine_in' && !isRoomService ? tableNumber.trim() || undefined : undefined,
+          room_number: isRoomService ? roomNumber.trim() || undefined : undefined,
+          customer_name: customerName.trim() || undefined,
           notes: `Order via QR mode: ${mode}`,
           items: cart.map(item => ({
             item_id: item.item_id,
@@ -287,14 +307,14 @@ export default function MenuPage() {
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <h3 className="text-[15px] font-bold leading-tight tracking-[-0.01em]">{item.name}</h3>
-            <span className="shrink-0 text-[15px] font-bold tracking-tight">${(item.price || 0).toFixed(2)}</span>
+            <span className="shrink-0 text-[15px] font-bold tracking-tight tabular-nums">${(item.price || 0).toFixed(2)}</span>
           </div>
           {item.description && (
-            <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-ink/50">{item.description}</p>
+            <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-ink/55">{item.description}</p>
           )}
 
-          {(allergens.length > 0 || dietary.length > 0) && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2 gap-y-2">
+            <div className="flex flex-wrap items-center gap-1">
               {dietary.map(d => (
                 <span key={d} className="rounded-full bg-lime/70 px-2 py-0.5 text-[10px] font-semibold text-ink">
                   {d}
@@ -305,46 +325,46 @@ export default function MenuPage() {
                   {a}
                 </span>
               ))}
-            </div>
-          )}
-
-          {orderingEnabled && (
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              {soldOut ? (
-                <span className="chip chip-glass chip-mono text-ink/50">Sold out</span>
-              ) : inCart ? (
-                <div className="flex items-center gap-2 rounded-full bg-ink p-1 pl-1.5 text-paper">
-                  <button
-                    onClick={() => decrement(item.id)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 transition active:scale-90 hover:bg-white/20"
-                    aria-label={`Remove one ${item.name}`}
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="w-5 text-center text-sm font-bold text-lime">{inCart.quantity}</span>
-                  <button
-                    onClick={() => increment(item.id)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-lime text-ink transition active:scale-90 hover:bg-white"
-                    aria-label={`Add one more ${item.name}`}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => addToCart(item)}
-                  className="flex h-9 items-center gap-1.5 rounded-full bg-lime px-4 text-[13px] font-bold text-ink ring-1 ring-ink/80 transition hover:bg-ink hover:text-lime active:scale-95"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add
-                </button>
-              )}
-              {item.is_featured === 1 && !soldOut && (
-                <span className="hidden items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink/40 sm:flex">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> Chef&apos;s pick
+              {item.is_featured === 1 && !soldOut && orderingEnabled && (
+                <span className="inline-flex items-center gap-1 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/45">
+                  <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> Chef&apos;s pick
                 </span>
               )}
             </div>
-          )}
+
+            {orderingEnabled && (
+              <div className="ml-auto shrink-0">
+                {soldOut ? (
+                  <span className="chip chip-glass chip-mono text-ink/50">Sold out</span>
+                ) : inCart ? (
+                  <div className="flex items-center gap-1 rounded-full bg-ink p-1 pl-1.5 text-paper">
+                    <button
+                      onClick={() => decrement(item.id)}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20 active:scale-90"
+                      aria-label={`Remove one ${item.name}`}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="w-5 text-center text-sm font-bold text-lime">{inCart.quantity}</span>
+                    <button
+                      onClick={() => increment(item.id)}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-lime text-ink transition hover:bg-white active:scale-90"
+                      aria-label={`Add one more ${item.name}`}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => addToCart(item)}
+                    className="flex h-10 items-center gap-1.5 rounded-full bg-lime px-4 text-[13px] font-bold text-ink ring-1 ring-ink/80 transition hover:bg-ink hover:text-lime active:scale-95"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -377,10 +397,10 @@ export default function MenuPage() {
           {orderingEnabled ? (
             <button
               onClick={() => setCartOpen(true)}
-              className="relative inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper transition active:scale-95 hover:bg-ink-2"
+              className="relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper transition hover:bg-ink-2 active:scale-95"
             >
               <ShoppingBag className="h-4 w-4 text-lime" />
-              <span className="hidden xs:inline sm:inline">Cart</span>
+              <span>Cart</span>
               {cartCount > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-lime px-1 text-[11px] font-bold text-ink animate-pop-in">
                   {cartCount}
@@ -446,7 +466,7 @@ export default function MenuPage() {
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="Search the menu…"
               aria-label="Search the menu"
-              className="input-field !rounded-full !py-3 !pl-11 !pr-4 !text-[14px]"
+              className="input-field !rounded-full !py-3 !pl-11 !pr-4"
             />
           </div>
 
@@ -454,7 +474,7 @@ export default function MenuPage() {
             <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-0.5">
               <button
                 onClick={() => setSelectedCategory(null)}
-                className={`shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold transition active:scale-95 ${
+                className={`inline-flex min-h-10 shrink-0 items-center rounded-full px-4 text-[13px] font-semibold transition active:scale-95 ${
                   !selectedCategory
                     ? 'bg-ink text-lime shadow-md'
                     : 'border border-ink/10 bg-white/60 text-ink/70 hover:bg-white'
@@ -466,7 +486,7 @@ export default function MenuPage() {
                 <button
                   key={cat.id}
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold transition active:scale-95 ${
+                  className={`inline-flex min-h-10 shrink-0 items-center rounded-full px-4 text-[13px] font-semibold transition active:scale-95 ${
                     selectedCategory === cat.id
                       ? 'bg-ink text-lime shadow-md'
                       : 'border border-ink/10 bg-white/60 text-ink/70 hover:bg-white'
@@ -577,7 +597,7 @@ export default function MenuPage() {
 
       {/* Floating cart bar */}
       {orderingEnabled && cartCount > 0 && !cartOpen && (
-        <div className="fixed inset-x-0 bottom-0 z-30 px-4 pb-4 pt-8 bg-gradient-to-t from-paper via-paper/90 to-transparent">
+        <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-paper via-paper/90 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
           <button
             onClick={() => setCartOpen(true)}
             className="glass-dark mx-auto flex w-full max-w-3xl items-center justify-between gap-3 rounded-full py-2.5 pl-2.5 pr-3 text-white transition active:scale-[0.99] animate-fade-in-up hover:shadow-2xl"
@@ -603,7 +623,12 @@ export default function MenuPage() {
       {cartOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch">
           <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm animate-in" onClick={() => setCartOpen(false)} />
-          <div className="animate-sheet-up relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[2rem] bg-paper shadow-2xl sm:h-full sm:max-h-none sm:w-[430px] sm:rounded-none sm:rounded-l-[2rem]">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Your order"
+            className="animate-sheet-up relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[2rem] bg-paper shadow-2xl sm:h-full sm:max-h-none sm:w-[430px] sm:rounded-none sm:rounded-l-[2rem]"
+          >
             <div className="flex items-center justify-between px-5 pb-3 pt-5">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">{restaurant.name}</p>
@@ -641,7 +666,7 @@ export default function MenuPage() {
                         <button
                           key={t}
                           onClick={() => setOrderType(t)}
-                          className={`flex items-center justify-center gap-1.5 rounded-full py-2.5 text-[12px] font-semibold transition ${
+                          className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-[12px] font-semibold transition ${
                             orderType === t ? 'bg-ink text-lime shadow' : 'text-ink/55 hover:text-ink'
                           }`}
                         >
@@ -665,46 +690,80 @@ export default function MenuPage() {
                           <p className="truncate text-[13.5px] font-bold leading-tight">{c.name}</p>
                           <p className="text-xs text-ink/45">${c.price.toFixed(2)} each</p>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-full bg-ink p-1 text-paper">
+                        <div className="flex shrink-0 items-center gap-1 rounded-full bg-ink p-1 text-paper">
                           <button
                             onClick={() => decrement(c.item_id)}
-                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 transition active:scale-90"
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition active:scale-90"
                             aria-label={`Remove one ${c.name}`}
                           >
-                            <Minus className="h-3 w-3" />
+                            <Minus className="h-3.5 w-3.5" />
                           </button>
                           <span className="w-4 text-center text-xs font-bold text-lime">{c.quantity}</span>
                           <button
                             onClick={() => increment(c.item_id)}
-                            className="flex h-7 w-7 items-center justify-center rounded-full bg-lime text-ink transition active:scale-90"
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-lime text-ink transition active:scale-90"
                             aria-label={`Add one ${c.name}`}
                           >
-                            <Plus className="h-3 w-3" />
+                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div>
-                    <label htmlFor="cust-name" className="label">
-                      Name <span className="normal-case tracking-normal text-ink/35">(optional)</span>
-                    </label>
-                    <input
-                      id="cust-name"
-                      type="text"
-                      value={customerName}
-                      onChange={e => setCustomerName(e.target.value)}
-                      placeholder="So we know who to call"
-                      className="input-field"
-                    />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="cust-name" className="label">
+                        Name <span className="normal-case tracking-normal text-ink/40">(optional)</span>
+                      </label>
+                      <input
+                        id="cust-name"
+                        type="text"
+                        autoComplete="given-name"
+                        value={customerName}
+                        onChange={e => setCustomerName(e.target.value)}
+                        placeholder="So we know who to call"
+                        className="input-field"
+                      />
+                    </div>
+                    {isRoomService ? (
+                      <div>
+                        <label htmlFor="cust-room" className="label">
+                          Room <span className="normal-case tracking-normal text-ink/40">(optional)</span>
+                        </label>
+                        <input
+                          id="cust-room"
+                          type="text"
+                          inputMode="numeric"
+                          value={roomNumber}
+                          onChange={e => setRoomNumber(e.target.value)}
+                          placeholder="e.g., 304"
+                          className="input-field"
+                        />
+                      </div>
+                    ) : orderType === 'dine_in' ? (
+                      <div>
+                        <label htmlFor="cust-table" className="label">
+                          Table <span className="normal-case tracking-normal text-ink/40">(optional)</span>
+                        </label>
+                        <input
+                          id="cust-table"
+                          type="text"
+                          inputMode="numeric"
+                          value={tableNumber}
+                          onChange={e => setTableNumber(e.target.value)}
+                          placeholder="e.g., 12"
+                          className="input-field"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 </>
               )}
             </div>
 
             {cart.length > 0 && (
-              <div className="border-t border-ink/[0.07] bg-white/50 px-5 pb-5 pt-4 backdrop-blur">
+              <div className="border-t border-ink/[0.07] bg-white/50 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur">
                 <div className="mb-3 flex items-center justify-between text-sm">
                   <span className="text-ink/50">Subtotal</span>
                   <span className="text-lg font-bold tracking-tight">${subtotal.toFixed(2)}</span>

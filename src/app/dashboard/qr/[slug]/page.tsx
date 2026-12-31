@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useParams } from 'next/navigation';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
 import {
@@ -36,9 +36,9 @@ interface QRRecord {
 
 const MODES: { value: string; label: string; icon: LucideIcon; desc: string; glow: string }[] = [
   { value: 'table', label: 'Table', icon: UtensilsCrossed, desc: 'Dine-in tables', glow: '#c9f24d' },
-  { value: 'unified', label: 'Unified', icon: Globe, desc: 'One code everywhere', glow: '#6c5cff' },
+  { value: 'unified', label: 'Unified', icon: Globe, desc: 'One code for all', glow: '#6c5cff' },
   { value: 'hotel_room', label: 'Hotel / Room', icon: BedDouble, desc: 'Room service', glow: '#56c8f5' },
-  { value: 'tablet_kiosk', label: 'Tablet / Kiosk', icon: Tablet, desc: 'Self-serve counters', glow: '#ff6a4a' },
+  { value: 'tablet_kiosk', label: 'Tablet / Kiosk', icon: Tablet, desc: 'Counter kiosk', glow: '#ff6a4a' },
   { value: 'self_select', label: 'Self-Select', icon: Hand, desc: 'Pick & send', glow: '#f0b93a' },
   { value: 'display_only', label: 'Display Only', icon: Eye, desc: 'View-only menu', glow: '#e768c8' },
 ];
@@ -54,6 +54,7 @@ function formatDate(value: string) {
 
 export default function QRPage() {
   const params = useParams();
+  const router = useRouter();
   const slug = params.slug as string;
 
   const [restaurantName, setRestaurantName] = useState('');
@@ -68,6 +69,7 @@ export default function QRPage() {
   const [latest, setLatest] = useState<{ id: string; mode: string; target_url: string; qr_url: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [origin, setOrigin] = useState('');
+  const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     async function load() {
@@ -78,6 +80,9 @@ export default function QRPage() {
         setRestaurantName(restData.restaurant.name);
 
         const res = await fetch(`/api/qr-codes/${slug}`);
+        if (res.status === 403) {
+          throw new Error('Open this restaurant from your dashboard to manage its QR codes.');
+        }
         const data = await res.json();
         setQrCodes(data.qr_codes || []);
       } catch (err) {
@@ -132,6 +137,16 @@ export default function QRPage() {
     showSuccess('Live menu URL filled in.');
   }, [slug, mode]);
 
+  // Switching mode keeps a live-menu URL in sync; custom URLs are left alone.
+  function chooseMode(next: string) {
+    setMode(next);
+    setGenError(null);
+    const base = origin || (typeof window !== 'undefined' ? window.location.origin : '');
+    if (base && (!targetUrl.trim() || targetUrl.startsWith(`${base}/m/${slug}`))) {
+      setTargetUrl(`${base}/m/${slug}?mode=${next}`);
+    }
+  }
+
   async function generateQr() {
     if (!targetUrl.trim()) {
       setGenError('Target URL is required');
@@ -162,8 +177,12 @@ export default function QRPage() {
       const listRes = await fetch(`/api/qr-codes/${slug}`);
       const listData = await listRes.json();
       setQrCodes(listData.qr_codes || []);
-      setTargetUrl('');
+      setTargetUrl(data.target_url);
       showSuccess(`QR code ready for ${MODE_LABEL[data.mode] || data.mode}.`);
+      // On phones the preview sits below the generator — bring it into view.
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+      }
     } catch (err) {
       const msg = (err as unknown as Error).message || 'Network error';
       setGenError(msg);
@@ -216,6 +235,23 @@ export default function QRPage() {
 
       <AppHeader slug={slug} title="QR codes" eyebrow={restaurantName || slug} />
 
+      {!loading && error && !restaurantName ? (
+        <div className="wrap relative py-16">
+          <div className="card mx-auto flex max-w-md flex-col items-center rounded-[2rem] px-6 py-12 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-[30%] bg-ink text-lime">
+              <QrCode className="h-6 w-6" />
+            </span>
+            <p className="mt-4 text-lg font-bold">{error}</p>
+            <p className="mt-1 text-sm text-ink/50">
+              QR codes live inside the dashboard for the restaurant that created them.
+            </p>
+            <button onClick={() => router.push('/dashboard')} className="btn-dark btn-sm mt-5">
+              Back to dashboard
+            </button>
+          </div>
+        </div>
+      ) : (
+
       <div className="wrap relative py-6 sm:py-8">
         {/* Heading */}
         <div className="mb-6 max-w-2xl">
@@ -237,7 +273,7 @@ export default function QRPage() {
           </div>
         )}
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
           {/* Generator */}
           <div className="card relative overflow-hidden rounded-[2rem] p-5 sm:p-7">
             <div
@@ -255,8 +291,8 @@ export default function QRPage() {
                 return (
                   <button
                     key={m.value}
-                    onClick={() => setMode(m.value)}
-                    className={`group relative flex items-center gap-2.5 overflow-hidden rounded-2xl p-3 text-left transition-all duration-300 active:scale-[0.98] ${
+                    onClick={() => chooseMode(m.value)}
+                    className={`group relative flex min-h-[64px] items-center gap-2 overflow-hidden rounded-2xl p-2.5 text-left transition-all duration-300 active:scale-[0.98] sm:gap-2.5 sm:p-3 ${
                       active
                         ? 'bg-ink text-paper shadow-[0_14px_30px_-16px_rgba(11,11,12,0.8)]'
                         : 'bg-white/55 ring-1 ring-ink/[0.07] hover:bg-white hover:ring-ink/15'
@@ -269,17 +305,17 @@ export default function QRPage() {
                       />
                     )}
                     <span
-                      className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] ${
+                      className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-[30%] sm:h-10 sm:w-10 ${
                         active ? 'bg-white/10 text-lime' : 'bg-paper text-ink/70'
                       }`}
                     >
-                      <m.icon className="h-[18px] w-[18px]" />
+                      <m.icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
                     </span>
-                    <span className="relative min-w-0">
-                      <span className={`block truncate text-[12.5px] font-bold leading-tight ${active ? 'text-lime' : ''}`}>
+                    <span className="relative min-w-0 flex-1">
+                      <span className={`block text-[12px] font-bold leading-tight sm:text-[12.5px] ${active ? 'text-lime' : ''}`}>
                         {m.label}
                       </span>
-                      <span className={`block truncate text-[10px] ${active ? 'text-white/45' : 'text-ink/40'}`}>
+                      <span className={`mt-0.5 block truncate text-[10px] leading-tight ${active ? 'text-white/45' : 'text-ink/45'}`}>
                         {m.desc}
                       </span>
                     </span>
@@ -292,7 +328,7 @@ export default function QRPage() {
               <h2 className="text-lg font-bold tracking-[-0.02em]">2. Where should it point?</h2>
               <button
                 onClick={fillLiveUrl}
-                className="inline-flex items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-[11px] font-bold text-ink ring-1 ring-ink/70 transition hover:bg-ink hover:text-lime"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-lime px-3.5 text-[11.5px] font-bold text-ink ring-1 ring-ink/70 transition hover:bg-ink hover:text-lime active:scale-95"
               >
                 <Link2 className="h-3 w-3" /> Use my live menu
               </button>
@@ -349,7 +385,7 @@ export default function QRPage() {
           </div>
 
           {/* Preview */}
-          <div className="glass-dark sheen relative flex flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6 lg:sticky lg:top-24 lg:self-start">
+          <div ref={previewRef} className="glass-dark sheen relative flex scroll-mt-24 flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6 lg:sticky lg:top-24 lg:self-start">
             <div className="absolute inset-0 bg-dots-light opacity-25" />
             <div
               className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full opacity-60 blur-3xl"
@@ -499,7 +535,7 @@ export default function QRPage() {
                       </button>
                       <button
                         onClick={() => copyLink(qr.target_url, qr.id)}
-                        className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime active:scale-95"
                         aria-label="Copy link"
                       >
                         {copiedId === qr.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -508,7 +544,7 @@ export default function QRPage() {
                         href={qr.target_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime active:scale-95"
                         aria-label="Open target URL"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
@@ -521,6 +557,7 @@ export default function QRPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

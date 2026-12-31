@@ -11,12 +11,13 @@ export async function GET(request: NextRequest) {
     const ownerKey = request.cookies.get('owner_key')?.value;
 
     let restaurants: any[] = [];
+    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, created_at, updated_at`;
 
     if (sessionToken) {
       const user = verifySessionToken(sessionToken);
       if (user) {
         restaurants = getAll(
-          'SELECT * FROM restaurants WHERE user_id = ? ORDER BY created_at DESC',
+          `SELECT ${ownerColumns} FROM restaurants WHERE user_id = ? ORDER BY created_at DESC`,
           [user.id]
         );
       }
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
 
     if (restaurants.length === 0 && ownerKey) {
       restaurants = getAll(
-        'SELECT * FROM restaurants WHERE owner_key = ? ORDER BY created_at DESC',
+        `SELECT ${ownerColumns} FROM restaurants WHERE owner_key = ? ORDER BY created_at DESC`,
         [ownerKey]
       );
     }

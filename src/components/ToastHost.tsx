@@ -60,20 +60,23 @@ export default function ToastHost() {
   }, []);
 
   return (
-    <div className="fixed bottom-5 left-1/2 sm:left-auto sm:right-5 z-[120] flex w-[calc(100%-2rem)] sm:w-auto flex-col gap-2 -translate-x-1/2 sm:translate-x-0 pointer-events-none">
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed left-1/2 top-[calc(4.5rem+env(safe-area-inset-top))] z-[120] flex w-[calc(100%-1.5rem)] max-w-[420px] -translate-x-1/2 flex-col gap-2 sm:bottom-5 sm:left-auto sm:right-5 sm:top-auto sm:w-auto sm:max-w-none sm:translate-x-0 sm:items-end"
+    >
       {toasts.map(toast => (
         <div
           key={toast.id}
-          className="glass-dark pointer-events-auto flex items-start gap-3 rounded-2xl px-4 py-3 pr-3 min-w-0 sm:min-w-[300px] max-w-[420px] animate-pop-in"
+          className="glass-dark pointer-events-auto flex w-full min-w-0 animate-pop-in items-start gap-2.5 rounded-2xl px-3.5 py-3 sm:w-auto sm:min-w-[300px] sm:max-w-[420px]"
           role="status"
         >
-          <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${COLORS[toast.type]}`}>
-            {ICONS[toast.type]}
+          <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${COLORS[toast.type] || COLORS.info}`}>
+            {ICONS[toast.type] || ICONS.info}
           </span>
           <div className="flex-1 text-sm leading-snug text-white/95">{toast.message}</div>
           <button
             onClick={() => setToasts(prev => prev.filter(t => t.id !== toast.id))}
-            className="shrink-0 rounded-full p-1 text-white/50 hover:text-white hover:bg-white/10 transition"
+            className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
             aria-label="Dismiss notification"
           >
             <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>

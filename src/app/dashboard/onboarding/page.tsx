@@ -45,15 +45,15 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-paper px-3 py-3 sm:px-4 sm:py-4">
+    <div className="relative min-h-[100dvh] overflow-hidden bg-paper px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pb-4 sm:pt-4">
       <div className="pointer-events-none absolute inset-0">
         <div className="orb orb-lime right-[-10%] top-[-12%] h-[460px] w-[460px] opacity-50" />
         <div className="orb orb-violet bottom-[-14%] left-[-10%] h-[420px] w-[420px] opacity-40" />
       </div>
 
-      <div className="relative mx-auto grid min-h-[calc(100vh-1.5rem)] max-w-[1320px] gap-3 sm:gap-4 lg:grid-cols-[1.02fr_0.98fr]">
-        {/* Left — brand panel */}
-        <section className="glass-dark sheen relative flex flex-col overflow-hidden rounded-[2.2rem] p-7 sm:p-10 lg:rounded-[2.6rem] lg:p-12">
+      <div className="relative mx-auto grid min-h-[calc(100dvh-1.5rem)] max-w-[1320px] grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-[1.02fr_0.98fr]">
+        {/* Left — brand panel (desktop only) */}
+        <section className="glass-dark sheen relative hidden flex-col overflow-hidden rounded-[2.2rem] p-7 sm:p-10 lg:flex lg:rounded-[2.6rem] lg:p-12">
           <div className="absolute inset-0 bg-dots-light opacity-25" />
           <div
             className="absolute -left-24 top-1/3 h-80 w-80 rounded-full opacity-60 blur-3xl"
@@ -116,7 +116,16 @@ export default function OnboardingPage() {
         </section>
 
         {/* Right — form */}
-        <section className="card relative flex flex-col justify-center rounded-[2.2rem] p-6 sm:p-10 lg:rounded-[2.6rem] lg:p-12">
+        <section className="card relative flex flex-col justify-center rounded-[2rem] p-5 sm:rounded-[2.2rem] sm:p-10 lg:rounded-[2.6rem] lg:p-12">
+          <div className="mb-6 flex items-center justify-between lg:hidden">
+            <Logo size="sm" />
+            <Link
+              href="/"
+              className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink/55 transition hover:bg-ink/5 hover:text-ink"
+            >
+              ← Home
+            </Link>
+          </div>
           <div className="mb-7">
             <p className="eyebrow">
               <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Restaurant profile
@@ -126,6 +135,10 @@ export default function OnboardingPage() {
             </h2>
             <p className="mt-2 text-sm text-ink/50">
               Only the name is required. We&apos;ll remember this browser — no login needed.
+            </p>
+            <p className="mt-3 flex items-start gap-2 rounded-2xl bg-lime/25 px-3 py-2 text-[12.5px] leading-snug text-ink/70 lg:hidden">
+              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={3} />
+              Free forever. No account, no card — your menu is live the second you save.
             </p>
           </div>
 
@@ -146,9 +159,9 @@ export default function OnboardingPage() {
                 value={name}
                 onChange={e => setName(e.target.value)}
                 required
-                autoFocus
+                autoComplete="organization"
                 placeholder="e.g., Mario's Pizzeria"
-                className="input-field !py-3.5 !text-base"
+                className="input-field !py-3.5"
               />
             </div>
 
@@ -234,11 +247,11 @@ export default function OnboardingPage() {
             </p>
           </form>
 
-          <div className="mt-6 flex items-center justify-between border-t border-ink/[0.07] pt-5 text-[12.5px]">
-            <Link href="/dashboard" className="inline-flex items-center gap-1 font-medium text-ink/55 transition hover:text-ink">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink/[0.07] pt-4 text-[12.5px]">
+            <Link href="/dashboard" className="inline-flex min-h-10 items-center gap-1 font-medium text-ink/55 transition hover:text-ink">
               ← Back to dashboard
             </Link>
-            <Link href="/login" className="inline-flex items-center gap-1 font-semibold text-ink transition hover:underline">
+            <Link href="/login" className="inline-flex min-h-10 items-center gap-1 font-semibold text-ink transition hover:underline">
               Already have an account? <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>

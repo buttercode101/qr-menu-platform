@@ -11,13 +11,13 @@ export default function AuthShell({
 }) {
   const isLogin = mode === 'login';
   return (
-    <div className="relative min-h-screen overflow-hidden bg-paper px-3 py-3 sm:px-4 sm:py-4">
+    <div className="relative min-h-[100dvh] overflow-hidden bg-paper px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pb-4 sm:pt-4">
       <div className="pointer-events-none absolute inset-0">
         <div className="orb orb-lime left-[-8%] top-[-10%] h-[420px] w-[420px] opacity-50" />
         <div className="orb orb-violet bottom-[-12%] right-[-8%] h-[460px] w-[460px] opacity-40" />
       </div>
 
-      <div className="relative mx-auto grid min-h-[calc(100vh-1.5rem)] max-w-[1200px] gap-3 sm:gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+      <div className="relative mx-auto grid min-h-[calc(100dvh-1.5rem)] max-w-[1200px] gap-3 sm:gap-4 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Left — dark editorial panel */}
         <section className="glass-dark sheen relative hidden flex-col justify-between overflow-hidden rounded-[2.6rem] p-10 lg:flex lg:p-12">
           <div className="absolute inset-0 bg-dots-light opacity-25" />
@@ -95,10 +95,15 @@ export default function AuthShell({
         </section>
 
         {/* Right — form */}
-        <section className="card relative flex flex-col justify-center rounded-[2.2rem] p-6 sm:p-10 lg:rounded-[2.6rem] lg:p-12">
-          <div className="mb-8 flex items-center justify-between lg:hidden">
+        <section className="card relative flex flex-col justify-center rounded-[2rem] p-5 sm:rounded-[2.2rem] sm:p-10 lg:rounded-[2.6rem] lg:p-12">
+          <div className="mb-6 flex items-center justify-between lg:hidden">
             <Logo size="sm" />
-            <Link href="/" className="text-xs font-medium text-ink/50 hover:text-ink">← Home</Link>
+            <Link
+              href="/"
+              className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink/55 transition hover:bg-ink/5 hover:text-ink"
+            >
+              ← Home
+            </Link>
           </div>
 
           {children}
@@ -106,7 +111,7 @@ export default function AuthShell({
           <div className="mt-6 border-t border-ink/[0.07] pt-5 text-center">
             <Link
               href="/dashboard/onboarding"
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink transition hover:underline"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink transition hover:bg-ink/5"
             >
               Skip the account — build my menu free <span aria-hidden="true">→</span>
             </Link>

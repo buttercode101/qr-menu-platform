@@ -92,6 +92,7 @@ export default function MenuEditorPage() {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   // New category form
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -183,8 +184,8 @@ export default function MenuEditorPage() {
 
   async function createItem() {
     if (!menuId || !activeCategory || !newItemName.trim() || !newItemPrice) return;
-    const price = parseFloat(newItemPrice);
-    if (Number.isNaN(price)) {
+    const price = Number(newItemPrice);
+    if (!Number.isFinite(price) || price < 0) {
       showError('That price doesn’t look right.');
       return;
     }
@@ -235,23 +236,44 @@ export default function MenuEditorPage() {
   }
 
   async function deleteItem(itemId: string) {
-    if (!confirm('Delete this item?')) return;
-    setSaving(true);
+    if (!menuId) return;
+    if (!confirm('Delete this item? This removes it from your live menu.')) return;
+    setUpdatingId(itemId);
     try {
       const res = await fetch(`/api/menus/${menuId}/items/${itemId}`, { method: 'DELETE' });
       if (res.ok) {
         setItems(prev => prev.filter(i => i.id !== itemId));
         showSuccess('Item removed from the menu.');
       } else {
-        showError('Could not delete item.');
+        showError('Could not delete item. Try again.');
       }
+    } catch {
+      showError('Network error — item not deleted.');
     } finally {
-      setSaving(false);
+      setUpdatingId(null);
     }
   }
 
-  function toggleAvailability(item: MenuItem) {
-    setItems(items.map(i => (i.id === item.id ? { ...i, is_available: !i.is_available } : i)));
+  async function toggleAvailability(item: MenuItem) {
+    if (!menuId) return;
+    const next = !item.is_available;
+    setUpdatingId(item.id);
+    // Optimistic update — rolled back if the save fails
+    setItems(prev => prev.map(i => (i.id === item.id ? { ...i, is_available: next } : i)));
+    try {
+      const res = await fetch(`/api/menus/${menuId}/items/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_available: next }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      showSuccess(next ? `"${item.name}" is back on the menu.` : `"${item.name}" marked as sold out.`);
+    } catch {
+      setItems(prev => prev.map(i => (i.id === item.id ? { ...i, is_available: item.is_available } : i)));
+      showError('Could not update availability. Try again.');
+    } finally {
+      setUpdatingId(null);
+    }
   }
 
   const addAllergenSuggestion = (a: string) => {
@@ -309,11 +331,7 @@ export default function MenuEditorPage() {
         <div className="orb orb-violet bottom-[10%] left-[-14%] h-[420px] w-[420px] opacity-30" />
       </div>
 
-      <AppHeader slug={slug} title="Menu editor" eyebrow={restaurantName || slug}>
-        <Link href={`/m/${slug}`} target="_blank" className="btn-outline btn-sm hidden sm:inline-flex md:hidden">
-          <ExternalLink className="h-3.5 w-3.5" /> Preview
-        </Link>
-      </AppHeader>
+      <AppHeader slug={slug} title="Menu editor" eyebrow={restaurantName || slug} />
 
       <div className="wrap relative py-6 sm:py-8">
         {/* Page heading */}
@@ -330,7 +348,7 @@ export default function MenuEditorPage() {
               {menu?.description || 'Add dishes, set prices, flag allergens — changes go live instantly.'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link href={`/m/${slug}`} target="_blank" className="btn-outline btn-sm">
               <ExternalLink className="h-3.5 w-3.5" /> View live menu
             </Link>
@@ -340,7 +358,7 @@ export default function MenuEditorPage() {
           </div>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_310px]">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_310px]">
           {/* LEFT: Categories */}
           <aside className="lg:sticky lg:top-24 lg:self-start">
             <div className="card rounded-[1.8rem] p-4 sm:p-5">
@@ -350,8 +368,9 @@ export default function MenuEditorPage() {
                 </h2>
                 <button
                   onClick={() => setCatFormOpen(v => !v)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-lime transition hover:bg-ink-2 active:scale-95"
-                  aria-label="Add category"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-ink text-lime transition hover:bg-ink-2 active:scale-95"
+                  aria-label={catFormOpen ? 'Close new category form' : 'Add category'}
+                  aria-expanded={catFormOpen}
                 >
                   <Plus className={`h-4 w-4 transition-transform ${catFormOpen ? 'rotate-45' : ''}`} />
                 </button>
@@ -370,7 +389,7 @@ export default function MenuEditorPage() {
                       <button
                         key={cat.id}
                         onClick={() => setActiveCategory(cat.id)}
-                        className={`flex shrink-0 items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left text-[13px] font-semibold transition lg:w-full ${
+                        className={`flex min-h-10 shrink-0 items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-left text-[13px] font-semibold transition active:scale-[0.98] lg:w-full ${
                           active
                             ? 'bg-ink text-lime shadow-[0_8px_20px_-10px_rgba(11,11,12,0.7)]'
                             : 'bg-white/50 text-ink/65 ring-1 ring-ink/[0.06] hover:bg-white hover:text-ink'
@@ -399,7 +418,7 @@ export default function MenuEditorPage() {
                     onChange={e => setNewCategoryName(e.target.value)}
                     placeholder="Category name"
                     aria-label="New category name"
-                    className="input-field !py-2.5 !text-[13px]"
+                    className="input-field !py-2.5"
                     onKeyDown={e => e.key === 'Enter' && createCategory()}
                   />
                   <input
@@ -408,7 +427,7 @@ export default function MenuEditorPage() {
                     onChange={e => setNewCategoryDesc(e.target.value)}
                     placeholder="Short description (optional)"
                     aria-label="New category description"
-                    className="input-field !py-2.5 !text-[13px]"
+                    className="input-field !py-2.5"
                     onKeyDown={e => e.key === 'Enter' && createCategory()}
                   />
                   <button
@@ -509,8 +528,9 @@ export default function MenuEditorPage() {
                         key={a}
                         type="button"
                         onClick={() => addAllergenSuggestion(a)}
-                        className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition active:scale-95 ${
-                          on ? 'bg-ink text-lime' : 'bg-white/60 text-ink/55 ring-1 ring-ink/10 hover:bg-white'
+                        aria-pressed={on}
+                        className={`inline-flex min-h-9 items-center rounded-full px-3.5 text-[12px] font-semibold transition active:scale-95 ${
+                          on ? 'bg-ink text-lime' : 'bg-white/60 text-ink/60 ring-1 ring-ink/10 hover:bg-white'
                         }`}
                       >
                         {on ? '✓ ' : '+ '}
@@ -620,22 +640,24 @@ export default function MenuEditorPage() {
                       <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end">
                         <button
                           onClick={() => toggleAvailability(item)}
-                          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition active:scale-95 ${
+                          disabled={updatingId === item.id}
+                          aria-pressed={item.is_available}
+                          className={`flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold transition active:scale-95 disabled:opacity-50 ${
                             item.is_available
                               ? 'bg-lime/80 text-ink ring-1 ring-ink/10'
-                              : 'bg-ink/[0.06] text-ink/50'
+                              : 'bg-ink/[0.06] text-ink/55'
                           }`}
-                          title="Toggle availability"
+                          title={item.is_available ? 'Mark as sold out / hidden' : 'Mark as available'}
                         >
                           {item.is_available ? <Check className="h-3 w-3" /> : null}
                           {item.is_available ? 'Available' : 'Hidden'}
                         </button>
                         <button
                           onClick={() => deleteItem(item.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/60 text-ink/45 ring-1 ring-ink/[0.07] transition hover:bg-coral hover:text-white"
+                          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/45 ring-1 ring-ink/[0.07] transition hover:bg-coral hover:text-white active:scale-95"
                           aria-label={`Delete ${item.name}`}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </li>

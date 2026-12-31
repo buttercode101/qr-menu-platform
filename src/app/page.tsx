@@ -177,7 +177,7 @@ export default async function Home() {
             ))}
           </div>
           <div className="flex items-center gap-1.5">
-            <Link href="/dashboard" className="hidden rounded-full px-3 py-2 text-[13px] font-medium text-ink/70 transition hover:text-ink sm:inline-flex">
+            <Link href="/login" className="hidden rounded-full px-3 py-2 text-[13px] font-medium text-ink/70 transition hover:text-ink sm:inline-flex">
               Sign in
             </Link>
             <Link href="/dashboard/onboarding" className="btn-primary btn-sm">
@@ -258,12 +258,12 @@ export default async function Home() {
           {/* Right visual composition */}
           <div className="relative z-10 mx-auto w-full max-w-[520px] lg:mx-0">
             <Reveal delay={150}>
-              <div className="relative h-[480px] sm:h-[560px]">
+              <div className="relative h-[440px] sm:h-[560px]">
                 {/* glow beneath */}
-                <div className="absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-lime/50 blur-[90px]" />
+                <div className="absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-lime/50 blur-[90px] sm:h-[340px] sm:w-[340px]" />
 
                 {/* dark glass backplate */}
-                <div className="glass-dark sheen absolute left-1/2 top-1/2 h-[430px] w-[330px] -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-[3rem] sm:h-[480px] sm:w-[360px]">
+                <div className="glass-dark sheen absolute left-1/2 top-1/2 h-[390px] w-[300px] -translate-x-1/2 -translate-y-1/2 -rotate-6 rounded-[2.6rem] sm:h-[480px] sm:w-[360px] sm:rounded-[3rem]">
                   <div className="absolute inset-0 rounded-[3rem] bg-dots-light opacity-40" />
                   <div
                     className="absolute -right-10 -top-10 h-44 w-44 rounded-full opacity-70"
@@ -276,7 +276,7 @@ export default async function Home() {
                 </div>
 
                 {/* phone menu mock */}
-                <div className="animate-float-slow absolute left-1/2 top-1/2 w-[250px] -translate-x-[58%] -translate-y-[52%] rotate-[2deg] sm:w-[268px]">
+                <div className="animate-float-slow absolute left-1/2 top-1/2 w-[230px] -translate-x-[58%] -translate-y-[52%] rotate-[2deg] sm:w-[268px]">
                   <div className="glass-dark overflow-hidden rounded-[2.2rem] p-2.5 shadow-2xl">
                     <div className="overflow-hidden rounded-[1.8rem] bg-[#f6f4ee] text-ink">
                       {/* status / header */}
@@ -353,10 +353,10 @@ export default async function Home() {
                 </div>
 
                 {/* floating QR glass card */}
-                <div className="glass animate-float absolute right-0 top-6 rotate-[5deg] rounded-[1.6rem] p-3 sm:right-[-6px] sm:top-10">
-                  <div className="rounded-2xl bg-white p-2 shadow-inner">
+                <div className="glass animate-float absolute right-0 top-4 rotate-[5deg] rounded-[1.4rem] p-2.5 sm:right-[-6px] sm:top-10 sm:rounded-[1.6rem] sm:p-3">
+                  <div className="rounded-2xl bg-white p-1.5 shadow-inner sm:p-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={demoQr} alt="Sample QR code linking to the menu builder" width={112} height={112} className="h-[100px] w-[100px] rounded-lg sm:h-[112px] sm:w-[112px]" />
+                    <img src={demoQr} alt="Sample QR code linking to the menu builder" width={112} height={112} className="h-[84px] w-[84px] rounded-lg sm:h-[112px] sm:w-[112px]" />
                   </div>
                   <p className="mt-2 text-center font-mono text-[9px] font-medium uppercase tracking-[0.18em] text-ink/60">
                     Scan → eat
@@ -369,14 +369,14 @@ export default async function Home() {
                 </div>
 
                 {/* floating stickers */}
-                <span className="chip chip-ink chip-mono animate-float absolute -left-2 top-[12%] rotate-[-7deg] px-3 py-1.5 text-[10px] shadow-xl [animation-delay:-2s] sm:left-[-14px]">
+                <span className="chip chip-ink chip-mono animate-float absolute -left-1 top-[10%] rotate-[-7deg] px-3 py-1.5 text-[10px] shadow-xl [animation-delay:-2s] sm:left-[-14px] sm:top-[12%]">
                   ✓ No signup
                 </span>
-                <span className="glass animate-float absolute bottom-[9%] left-0 flex rotate-[-4deg] items-center gap-2 rounded-full px-3.5 py-2 text-[11px] font-semibold sm:left-[-18px] [animation-delay:-4s]">
+                <span className="glass animate-float absolute bottom-[7%] left-0 flex rotate-[-4deg] items-center gap-2 rounded-full px-3 py-2 text-[11px] font-semibold [animation-delay:-4s] sm:bottom-[9%] sm:left-[-18px] sm:px-3.5">
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet text-[11px] text-white">6</span>
                   QR modes included
                 </span>
-                <span className="glass animate-float absolute right-[-2px] bottom-[20%] flex rotate-[6deg] items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-semibold sm:right-[-12px] [animation-delay:-1s]">
+                <span className="glass animate-float absolute bottom-[19%] right-0 flex rotate-[6deg] items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-semibold [animation-delay:-1s] sm:bottom-[20%] sm:right-[-12px]">
                   <span className="text-amber-500">★★★★★</span> 4.9
                 </span>
               </div>
@@ -762,14 +762,14 @@ export default async function Home() {
 
               <div className="relative">
                 <div className="glass rounded-[2rem] p-6 text-ink sm:p-8">
-                  <div className="flex items-end justify-between">
+                  <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
                     <div>
                       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/45">The only plan</p>
                       <p className="mt-2 display-xl text-6xl sm:text-7xl">
                         <span className="serif-italic">$</span>0
                       </p>
                     </div>
-                    <span className="chip chip-lime chip-mono mb-2">Everything included</span>
+                    <span className="chip chip-lime chip-mono mb-1">Everything included</span>
                   </div>
                   <ul className="mt-6 grid gap-2.5 text-sm sm:grid-cols-2">
                     {[

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { canManageRestaurant, forbidden } from '@/lib/ownership';
 
 export async function GET(
   request: NextRequest,
@@ -8,18 +9,45 @@ export async function GET(
   await syncDatabase();
   try {
     const { restaurantSlug } = await params;
-    const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE slug = ?', [restaurantSlug]);
+    const restaurant = get<{ id: string; user_id: string | null; owner_key: string | null }>(
+      'SELECT id, user_id, owner_key FROM restaurants WHERE slug = ?',
+      [restaurantSlug]
+    );
     if (!restaurant) {
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     }
+    if (!canManageRestaurant(request, restaurant)) return forbidden();
     
-    const orders = getAll(
+    const rows = getAll<any>(
       `SELECT o.*, 
         (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) as item_count
-       FROM orders o WHERE o.restaurant_id = ? ORDER BY o.created_at DESC`,
+       FROM orders o WHERE o.restaurant_id = ? ORDER BY o.created_at DESC, o.rowid DESC`,
       [restaurant.id]
     );
-    
+
+    // Attach line items so the kitchen can see exactly what was ordered.
+    const lineItems = getAll<{ order_id: string; item_id: string; name: string | null; quantity: number; unit_price: number; notes: string | null }>(
+      `SELECT oi.order_id, oi.item_id, i.name, oi.quantity, oi.unit_price, oi.notes
+       FROM order_items oi
+       LEFT JOIN items i ON i.id = oi.item_id
+       WHERE oi.order_id IN (SELECT id FROM orders WHERE restaurant_id = ?)
+       ORDER BY oi.rowid ASC`,
+      [restaurant.id]
+    );
+    const byOrder = new Map<string, any[]>();
+    for (const line of lineItems) {
+      const list = byOrder.get(line.order_id) || [];
+      list.push({
+        item_id: line.item_id,
+        name: line.name || 'Removed item',
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        notes: line.notes || null,
+      });
+      byOrder.set(line.order_id, list);
+    }
+    const orders = rows.map(o => ({ ...o, items: byOrder.get(o.id) || [] }));
+
     return NextResponse.json({ orders });
   } catch (error) {
     console.error('Error:', error);
@@ -110,17 +138,24 @@ export async function PATCH(
     const { restaurantSlug } = await params;
     const body = await request.json();
     
-    const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE slug = ?', [restaurantSlug]);
+    const restaurant = get<{ id: string; user_id: string | null; owner_key: string | null }>(
+      'SELECT id, user_id, owner_key FROM restaurants WHERE slug = ?',
+      [restaurantSlug]
+    );
     if (!restaurant) {
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     }
+    if (!canManageRestaurant(request, restaurant)) return forbidden();
     
     const { order_id, status } = body;
     if (!order_id) {
       return NextResponse.json({ error: 'order_id required' }, { status: 400 });
     }
+    if (!['PENDING', 'PREPARING', 'COMPLETED', 'CANCELLED'].includes(status)) {
+      return NextResponse.json({ error: 'Invalid order status' }, { status: 400 });
+    }
     
-    run('UPDATE orders SET status = ? WHERE id = ?', [status, order_id]);
+    run('UPDATE orders SET status = ? WHERE id = ? AND restaurant_id = ?', [status, order_id, restaurant.id]);
     
     // Record analytics
     run(
