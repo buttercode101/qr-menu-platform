@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import { showSuccess } from '@/lib/toast';
 import Link from 'next/link';
+import AuthShell from '@/components/AuthShell';
+import { ArrowRight } from 'lucide-react';
 
 export default function SignupPage() {
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -19,17 +22,17 @@ export default function SignupPage() {
       const response = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name: 'New Restaurant' }),
+        body: JSON.stringify({ email, password, name: name.trim() || 'Restaurant Owner' }),
       });
 
       if (response.ok) {
         showSuccess('Welcome aboard! Your restaurant is ready to roll.');
         window.location.href = '/dashboard';
       } else {
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         setError(data.error || 'Signup failed');
       }
-    } catch (err) {
+    } catch {
       setError('Network error');
     } finally {
       setLoading(false);
@@ -37,83 +40,96 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 text-2xl font-bold text-foreground">
-            <span className="text-green-600">QR</span>Menu
-          </Link>
-          <h1 className="mt-6 text-3xl font-bold text-foreground">Get started free</h1>
-          <p className="mt-2 text-gray-500">Accounts are optional — they just sync your menu across devices.</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="email" className="block label">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="input-field"
-              placeholder="you@restaurant.com"
-              disabled={loading}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block label">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="input-field"
-              placeholder="••••••••"
-              disabled={loading}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full py-3"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center gap-2">
-                <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                Signing up...
-              </span>
-            ) : (
-              'Sign up'
-            )}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-gray-500">
-          Already have an account?{' '}
-          <Link href="/login" className="text-green-600 font-medium hover:underline">
-            Log in
-          </Link>
+    <AuthShell mode="signup">
+      <div className="mb-7">
+        <p className="eyebrow">
+          <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Optional account
         </p>
-
-        <div className="mt-4 pt-4 border-t border-gray-100 text-center">
-          <Link href="/dashboard/onboarding" className="text-sm font-medium text-green-600 hover:underline">
-            Skip signup — build my menu free →
-          </Link>
-        </div>
+        <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
+          Get started, <span className="serif-italic font-normal">free.</span>
+        </h2>
+        <p className="mt-2 text-sm text-ink/50">
+          Accounts are optional — they just sync your menu across devices.
+        </p>
       </div>
-    </div>
+
+      {error && (
+        <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]" role="alert">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="name" className="label">
+            Your name <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+          </label>
+          <input
+            id="name"
+            type="text"
+            autoComplete="name"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            className="input-field !py-3.5"
+            placeholder="Alex Chef"
+            disabled={loading}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="email" className="label">Email</label>
+          <input
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            className="input-field !py-3.5"
+            placeholder="you@restaurant.com"
+            disabled={loading}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="password" className="label">Password</label>
+          <input
+            id="password"
+            type="password"
+            required
+            autoComplete="new-password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            className="input-field !py-3.5"
+            placeholder="At least 6 characters"
+            minLength={6}
+            disabled={loading}
+          />
+        </div>
+
+        <button type="submit" disabled={loading} className="btn-primary w-full !py-4 !text-[15px] disabled:opacity-50">
+          {loading ? (
+            <>
+              <svg className="h-4 w-4 animate-spin-slow" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+              Creating your account…
+            </>
+          ) : (
+            <>
+              Create free account <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-ink/50">
+        Already have an account?{' '}
+        <Link href="/login" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4 hover:decoration-ink">
+          Log in
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

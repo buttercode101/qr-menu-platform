@@ -1,43 +1,73 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams } from 'next/navigation';
+import AppHeader from '@/components/AppHeader';
+import { showSuccess, showError } from '@/lib/toast';
+import {
+  QrCode,
+  Download,
+  Copy,
+  ExternalLink,
+  Sparkles,
+  Link2,
+  Check,
+  ScanLine,
+  UtensilsCrossed,
+  Globe,
+  BedDouble,
+  Tablet,
+  Hand,
+  Eye,
+  type LucideIcon,
+} from 'lucide-react';
 
 interface QRRecord {
   id: string;
   mode: string;
   label: string | null;
   target_url: string;
-  fg_color: string;
-  bg_color: string;
+  fg_color?: string;
+  bg_color?: string;
   scans: number;
   created_at: string;
   qr_url?: string;
 }
 
-const MODES = [
-  { value: 'table', label: 'Table' },
-  { value: 'unified', label: 'Unified' },
-  { value: 'hotel_room', label: 'Hotel / Room' },
-  { value: 'tablet_kiosk', label: 'Tablet / Kiosk' },
-  { value: 'self_select', label: 'Self-Select' },
-  { value: 'display_only', label: 'Display Only' },
+const MODES: { value: string; label: string; icon: LucideIcon; desc: string; glow: string }[] = [
+  { value: 'table', label: 'Table', icon: UtensilsCrossed, desc: 'Dine-in tables', glow: '#c9f24d' },
+  { value: 'unified', label: 'Unified', icon: Globe, desc: 'One code everywhere', glow: '#6c5cff' },
+  { value: 'hotel_room', label: 'Hotel / Room', icon: BedDouble, desc: 'Room service', glow: '#56c8f5' },
+  { value: 'tablet_kiosk', label: 'Tablet / Kiosk', icon: Tablet, desc: 'Self-serve counters', glow: '#ff6a4a' },
+  { value: 'self_select', label: 'Self-Select', icon: Hand, desc: 'Pick & send', glow: '#f0b93a' },
+  { value: 'display_only', label: 'Display Only', icon: Eye, desc: 'View-only menu', glow: '#e768c8' },
 ];
+
+const MODE_LABEL: Record<string, string> = Object.fromEntries(MODES.map(m => [m.value, m.label]));
+
+function formatDate(value: string) {
+  if (!value) return '';
+  const d = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z');
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 export default function QRPage() {
   const params = useParams();
   const slug = params.slug as string;
-  const router = useRouter();
 
+  const [restaurantName, setRestaurantName] = useState('');
   const [qrCodes, setQrCodes] = useState<QRRecord[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState('table');
   const [targetUrl, setTargetUrl] = useState('');
-  const [label, setLabel] = useState('');
   const [genError, setGenError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
-  const [scanCount, setScanCount] = useState<Record<string, number>>({});
+  const [latest, setLatest] = useState<{ id: string; mode: string; target_url: string; qr_url: string } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [origin, setOrigin] = useState('');
 
   useEffect(() => {
     async function load() {
@@ -45,6 +75,7 @@ export default function QRPage() {
         const restRes = await fetch(`/api/restaurants/${slug}`);
         const restData = await restRes.json();
         if (!restData.restaurant) throw new Error('Restaurant not found');
+        setRestaurantName(restData.restaurant.name);
 
         const res = await fetch(`/api/qr-codes/${slug}`);
         const data = await res.json();
@@ -57,6 +88,49 @@ export default function QRPage() {
     }
     load();
   }, [slug]);
+
+  // Pre-fill the live menu URL once we know the origin
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setOrigin(window.location.origin);
+      setTargetUrl(prev => prev || `${window.location.origin}/m/${slug}?mode=${mode}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Generate preview images client-side for saved QR codes that don't have one yet
+  useEffect(() => {
+    let cancelled = false;
+    async function renderPreviews() {
+      const missing = qrCodes.filter(q => !previews[q.id] && !q.qr_url);
+      if (missing.length === 0) return;
+      try {
+        const QRCode = (await import('qrcode')).default;
+        for (const rec of missing) {
+          const url = await QRCode.toDataURL(rec.target_url, {
+            width: 480,
+            margin: 2,
+            color: { dark: rec.fg_color || '#0b0b0c', light: rec.bg_color || '#ffffff' },
+          });
+          if (cancelled) return;
+          setPreviews(prev => ({ ...prev, [rec.id]: url }));
+        }
+      } catch (err) {
+        console.error('Failed to render QR previews:', err);
+      }
+    }
+    renderPreviews();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrCodes]);
+
+  const fillLiveUrl = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    setTargetUrl(`${window.location.origin}/m/${slug}?mode=${mode}`);
+    showSuccess('Live menu URL filled in.');
+  }, [slug, mode]);
 
   async function generateQr() {
     if (!targetUrl.trim()) {
@@ -72,147 +146,381 @@ export default function QRPage() {
         body: JSON.stringify({ mode, target_url: targetUrl.trim() }),
       });
       if (!res.ok) {
-        const data = await res.json();
-        setGenError(data.error || 'Failed to generate QR code');
+        const data = await res.json().catch(() => ({}));
+        const msg = data.error || 'Failed to generate QR code';
+        setGenError(msg);
+        showError(msg);
         return;
       }
       const data = await res.json();
-      // Refresh list
+      const qrUrl: string = data.qr_url || '';
+      if (qrUrl) {
+        setPreviews(prev => ({ ...prev, [data.id]: qrUrl }));
+      }
+      setLatest({ id: data.id, mode: data.mode, target_url: data.target_url, qr_url: qrUrl });
+
       const listRes = await fetch(`/api/qr-codes/${slug}`);
       const listData = await listRes.json();
       setQrCodes(listData.qr_codes || []);
-      // Store generated data URL
-      data.qr_url = data.qr_url || '';
-      setScanCount(prev => ({ ...prev, [data.id]: 0 }));
-      // Add to list if not present
-      if (data.qr_url) {
-        setQrCodes(prev => [
-          ...prev,
-          { id: data.id, mode: data.mode, label: null, target_url: data.target_url, fg_color: '#000000', bg_color: '#ffffff', scans: 0, created_at: new Date().toISOString() },
-          ...prev.filter(q => q.id !== data.id),
-        ]);
-      }
       setTargetUrl('');
-      setLabel('');
+      showSuccess(`QR code ready for ${MODE_LABEL[data.mode] || data.mode}.`);
     } catch (err) {
-      setGenError((err as unknown as Error).message || 'Network error');
+      const msg = (err as unknown as Error).message || 'Network error';
+      setGenError(msg);
+      showError(msg);
     } finally {
       setGenerating(false);
     }
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4">
-            <div className="flex items-center gap-4">
-              <button onClick={() => router.back()} className="btn-ghost">
-                ← Back
-              </button>
-              <div>
-                <h1 className="text-xl font-bold text-foreground">QR Codes</h1>
-                <p className="text-sm text-gray-500">Restaurant: {slug}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
+  async function copyLink(url: string, id: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(id);
+      showSuccess('Link copied to clipboard.');
+      setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      showError('Could not copy link.');
+    }
+  }
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  function downloadQr(dataUrl: string, recMode: string, id: string) {
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `qr-${recMode}-${slug}-${id.slice(0, 6)}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showSuccess('QR code downloaded.');
+  }
+
+  const savedFallback = qrCodes[0]
+    ? {
+        id: qrCodes[0].id,
+        mode: qrCodes[0].mode,
+        target_url: qrCodes[0].target_url,
+        qr_url: qrCodes[0].qr_url || previews[qrCodes[0].id] || '',
+      }
+    : null;
+  const featured = latest || savedFallback;
+  const latestQr = featured?.qr_url || '';
+  const selectedMode = MODES.find(m => m.value === mode)!;
+
+  return (
+    <div className="relative min-h-screen overflow-x-clip bg-paper">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="orb orb-violet left-[-12%] top-[-8%] h-[420px] w-[420px] opacity-40" />
+        <div className="orb orb-lime right-[-10%] top-[30%] h-[420px] w-[420px] opacity-40" />
+      </div>
+
+      <AppHeader slug={slug} title="QR codes" eyebrow={restaurantName || slug} />
+
+      <div className="wrap relative py-6 sm:py-8">
+        {/* Heading */}
+        <div className="mb-6 max-w-2xl">
+          <p className="eyebrow">
+            <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Scan-powered menus
+          </p>
+          <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.045em]">
+            Six ways to get <span className="serif-italic font-normal">scanned.</span>
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-ink/55 sm:text-[15px]">
+            Pick a mode, point it at your menu, and print it on everything. Every QR code is
+            free, unlimited, and ready to download.
+          </p>
+        </div>
+
         {error && (
-          <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
+          <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]">
             {error}
           </div>
         )}
 
-        {/* Generator */}
-        <div className="card p-4 sm:p-6 mb-8">
-          <h2 className="text-lg font-bold text-foreground mb-4">Generate QR Code</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div>
-              <label htmlFor="qr-mode" className="label">QR Type</label>
-              <select
-                id="qr-mode"
-                value={mode}
-                onChange={(e) => setMode(e.target.value)}
-                className="input-field"
-              >
-                {MODES.map(m => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          {/* Generator */}
+          <div className="card relative overflow-hidden rounded-[2rem] p-5 sm:p-7">
+            <div
+              className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full opacity-40 blur-3xl"
+              style={{ background: 'radial-gradient(circle, #c9f24d99, transparent 70%)' }}
+            />
+            <div className="relative mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-[-0.02em]">1. Pick a QR mode</h2>
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/35">All free</span>
             </div>
-            <div>
+
+            <div className="relative grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {MODES.map(m => {
+                const active = mode === m.value;
+                return (
+                  <button
+                    key={m.value}
+                    onClick={() => setMode(m.value)}
+                    className={`group relative flex items-center gap-2.5 overflow-hidden rounded-2xl p-3 text-left transition-all duration-300 active:scale-[0.98] ${
+                      active
+                        ? 'bg-ink text-paper shadow-[0_14px_30px_-16px_rgba(11,11,12,0.8)]'
+                        : 'bg-white/55 ring-1 ring-ink/[0.07] hover:bg-white hover:ring-ink/15'
+                    }`}
+                  >
+                    {active && (
+                      <span
+                        className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-60 blur-xl"
+                        style={{ background: `radial-gradient(circle, ${m.glow}, transparent 70%)` }}
+                      />
+                    )}
+                    <span
+                      className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] ${
+                        active ? 'bg-white/10 text-lime' : 'bg-paper text-ink/70'
+                      }`}
+                    >
+                      <m.icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="relative min-w-0">
+                      <span className={`block truncate text-[12.5px] font-bold leading-tight ${active ? 'text-lime' : ''}`}>
+                        {m.label}
+                      </span>
+                      <span className={`block truncate text-[10px] ${active ? 'text-white/45' : 'text-ink/40'}`}>
+                        {m.desc}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative mt-6 mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-[-0.02em]">2. Where should it point?</h2>
+              <button
+                onClick={fillLiveUrl}
+                className="inline-flex items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-[11px] font-bold text-ink ring-1 ring-ink/70 transition hover:bg-ink hover:text-lime"
+              >
+                <Link2 className="h-3 w-3" /> Use my live menu
+              </button>
+            </div>
+
+            <div className="relative">
               <label htmlFor="qr-url" className="label">Target URL</label>
-              <input
-                id="qr-url"
-                type="text"
-                value={targetUrl}
-                onChange={(e) => setTargetUrl(e.target.value)}
-                placeholder="https://your-menu-url.com"
-                className="input-field"
-              />
+              <div className="relative">
+                <Link2 className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/30" />
+                <input
+                  id="qr-url"
+                  type="url"
+                  value={targetUrl}
+                  onChange={e => setTargetUrl(e.target.value)}
+                  placeholder={`${origin || 'https://your-menu'}/m/${slug}?mode=${mode}`}
+                  className="input-field !py-3.5 !pl-11"
+                />
+              </div>
+              <p className="mt-1.5 text-[11.5px] text-ink/40">
+                Defaults to your live menu with the <span className="font-semibold text-ink/60">{selectedMode.label}</span> mode baked in.
+              </p>
+            </div>
+
+            {genError && (
+              <div className="relative mt-3 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]">
+                {genError}
+              </div>
+            )}
+
+            <div className="relative mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <button
+                onClick={generateQr}
+                disabled={generating || !targetUrl.trim()}
+                className="btn-primary !py-3.5 sm:min-w-[190px] disabled:opacity-45"
+              >
+                {generating ? (
+                  <>
+                    <svg className="h-4 w-4 animate-spin-slow" viewBox="0 0 24 24" fill="none">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                    </svg>
+                    Generating…
+                  </>
+                ) : (
+                  <>
+                    <QrCode className="h-4 w-4" /> Generate QR code
+                  </>
+                )}
+              </button>
+              <p className="text-[11.5px] leading-snug text-ink/40">
+                PNG · 512px · print-ready. Unlimited codes, no watermark.
+              </p>
             </div>
           </div>
-          {genError && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
-              {genError}
+
+          {/* Preview */}
+          <div className="glass-dark sheen relative flex flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6 lg:sticky lg:top-24 lg:self-start">
+            <div className="absolute inset-0 bg-dots-light opacity-25" />
+            <div
+              className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full opacity-60 blur-3xl"
+              style={{ background: 'radial-gradient(circle, #6c5cff55, transparent 70%)' }}
+            />
+            <div className="relative flex items-center justify-between">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/45">Your QR code</p>
+              <span className="chip chip-lime chip-mono">
+                <span className="h-1.5 w-1.5 rounded-full bg-ink" /> Ready to scan
+              </span>
             </div>
-          )}
-          <button onClick={generateQr} disabled={generating || !targetUrl.trim()} className="btn-primary">
-            {generating ? 'Generating...' : 'Generate'}
-          </button>
+
+            <div className="relative mx-auto mt-5 w-full max-w-[240px]">
+              <div className="rounded-[1.8rem] bg-white p-4 shadow-[0_24px_50px_-20px_rgba(0,0,0,0.7)]">
+                {latestQr ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={latestQr} alt="Generated QR code" className="aspect-square w-full rounded-xl" />
+                ) : (
+                  <div className="flex aspect-square w-full flex-col items-center justify-center rounded-xl bg-paper text-center">
+                    <span className="flex h-16 w-16 items-center justify-center rounded-[30%] bg-ink text-lime">
+                      <ScanLine className="h-7 w-7" />
+                    </span>
+                    <p className="mt-3 px-4 text-[11px] font-medium leading-snug text-ink/45">
+                      Your QR code will appear here after you generate it.
+                    </p>
+                  </div>
+                )}
+              </div>
+              {latestQr && (
+                <span className="absolute -right-2 -top-2 flex h-9 w-9 items-center justify-center rounded-full bg-lime text-ink shadow-lg animate-pop-in">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+              )}
+            </div>
+
+            {featured ? (
+              <div className="relative mt-5 space-y-2.5">
+                <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-2.5">
+                  <span className="text-[11px] text-white/45">Mode</span>
+                  <span className="text-[12px] font-semibold text-lime">{MODE_LABEL[featured.mode] || featured.mode}</span>
+                </div>
+                <p className="truncate rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-2.5 font-mono text-[10.5px] text-white/55">
+                  {featured.target_url}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => downloadQr(featured.qr_url, featured.mode, featured.id)}
+                    disabled={!latestQr}
+                    className="btn-primary btn-sm !py-3 disabled:opacity-40"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download
+                  </button>
+                  <button
+                    onClick={() => copyLink(featured.target_url, featured.id)}
+                    className="btn-outline btn-sm !border-white/15 !bg-white/[0.06] !py-3 !text-white hover:!bg-lime hover:!text-ink"
+                  >
+                    {copiedId === featured.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedId === featured.id ? 'Copied' : 'Copy link'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="relative mt-5 text-center text-[12px] leading-relaxed text-white/40">
+                Pick a mode, paste your link, hit generate. It&apos;ll show up here instantly.
+              </p>
+            )}
+          </div>
         </div>
 
-        {/* QR Code List */}
-        <div className="card overflow-hidden">
-          <div className="p-4 sm:p-6 border-b border-gray-200">
-            <h2 className="text-lg font-bold text-foreground">Your QR Codes</h2>
+        {/* Saved QR codes */}
+        <div className="mt-10">
+          <div className="mb-4 flex items-end justify-between">
+            <div>
+              <p className="eyebrow">
+                <span className="h-1.5 w-1.5 rounded-full bg-violet" /> Your collection
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-[-0.03em]">
+                Saved QR codes <span className="font-mono text-sm font-normal text-ink/35">({qrCodes.length})</span>
+              </h2>
+            </div>
           </div>
+
           {loading ? (
-            <div className="text-center py-8">
-              <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-green-500"></div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2].map(i => (
+                <div key={i} className="skeleton h-[340px] rounded-[2rem]" />
+              ))}
             </div>
           ) : qrCodes.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-gray-500">No QR codes yet</p>
-              <p className="mt-2 text-gray-600">Generate a QR code above to get started</p>
+            <div className="card flex flex-col items-center rounded-[2rem] px-6 py-14 text-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-[30%] bg-ink text-lime">
+                <QrCode className="h-7 w-7" />
+              </span>
+              <p className="mt-4 text-lg font-bold tracking-tight">No QR codes yet.</p>
+              <p className="mt-1 max-w-sm text-sm text-ink/50">
+                Generate your first one above — it takes about five seconds and yes, it&apos;s free.
+              </p>
             </div>
           ) : (
-            <div className="divide-y divide-gray-100">
-              {qrCodes.map(qr => (
-                <div key={qr.id} className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-medium bg-green-100 text-green-800">
-                        {MODES.find(m => m.value === qr.mode)?.label || qr.mode}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {qrCodes.map((qr, idx) => {
+                const qrImg = qr.qr_url || previews[qr.id];
+                const ModeIcon = MODES.find(m => m.value === qr.mode)?.icon || QrCode;
+                return (
+                  <div
+                    key={qr.id}
+                    className="card card-hover flex flex-col rounded-[1.9rem] p-4 animate-fade-in-up"
+                    style={{ animationDelay: `${Math.min(idx * 50, 250)}ms` }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="chip chip-ink chip-mono">
+                          <ModeIcon className="h-3 w-3" />
+                          {MODE_LABEL[qr.mode] || qr.mode}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/35">
+                        {qr.scans || 0} scans
                       </span>
-                      <span className="font-medium text-foreground truncate">{qr.target_url}</span>
                     </div>
-                    <span className="text-sm text-gray-500">
-                      {qr.scans || scanCount[qr.id] || 0} scans · {new Date(qr.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                  {qr.qr_url && (
-                    <div className="flex items-center gap-2">
+
+                    <div className="mt-4 rounded-[1.4rem] bg-white p-3 shadow-[inset_0_0_0_1px_rgba(11,11,12,0.05)]">
+                      {qrImg ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={qrImg} alt={`QR code for ${qr.target_url}`} className="mx-auto aspect-square w-full max-w-[210px] rounded-xl" />
+                      ) : (
+                        <div className="skeleton mx-auto aspect-square w-full max-w-[210px] rounded-xl" />
+                      )}
+                    </div>
+
+                    <p className="mt-3 truncate rounded-full bg-ink/[0.04] px-3 py-2 font-mono text-[10.5px] text-ink/50">
+                      {qr.target_url}
+                    </p>
+
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-ink/40">
+                      <span>{qr.label || 'Menu QR'}</span>
+                      <span>{formatDate(qr.created_at)}</span>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-[1fr_auto_auto] gap-2">
+                      <button
+                        onClick={() => qrImg && downloadQr(qrImg, qr.mode, qr.id)}
+                        disabled={!qrImg}
+                        className="btn-primary btn-sm disabled:opacity-40"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download
+                      </button>
+                      <button
+                        onClick={() => copyLink(qr.target_url, qr.id)}
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime"
+                        aria-label="Copy link"
+                      >
+                        {copiedId === qr.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      </button>
                       <a
-                        href={qr.qr_url}
+                        href={qr.target_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="btn-outline px-4 py-2 text-sm"
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime"
+                        aria-label="Open target URL"
                       >
-                        View QR Code
+                        <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

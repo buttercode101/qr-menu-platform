@@ -33,11 +33,24 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 
 - **Framework**: Next.js 16.5 (App Router, Turbopack)
 - **Language**: TypeScript
-- **Styling**: Tailwind CSS 4
-- **Database**: SQLite via better-sqlite3 (file-based, no server needed)
-- **Auth**: Custom session tokens (cookie-based, hashed passwords via SHA-256 salt)
-- **QR**: qrcode library generating PNG data URLs
+- **Styling**: Tailwind CSS 4 + custom "Liquid Glass × Neo-Editorial" design system (Bricolage Grotesque, Instrument Serif, JetBrains Mono)
+- **Icons**: lucide-react (no emoji-dependent UI) + custom inline SVG marks
+- **Motion**: CSS keyframes, scroll-reveal (`IntersectionObserver`), and glass/sheen micro-interactions
+- **Database**: SQLite via better-sqlite3 (file-based locally; persisted to Vercel Blob in production)
+- **Auth**: Custom session tokens (cookie-based, hashed passwords via SHA-256 salt) + cookie-scoped guest mode
+- **QR**: qrcode library generating PNG data URLs (server- and client-side)
 - **Deployment**: Vercel (production) / local dev server
+
+## Design System
+
+The interface follows a **Liquid Glass × Neo-Editorial** direction:
+
+- **Typography**: Bricolage Grotesque for display/UI, Instrument Serif italic for editorial accents, JetBrains Mono for micro-labels
+- **Palette**: paper `#f3f1ea`, ink `#0b0b0c`, lime `#c9f24d`, violet `#6c5cff`, coral `#ff6a4a`, sky `#56c8f5`
+- **Surface**: frosted glass cards, dark liquid-glass panels with specular sheen, film grain overlay, floating gradient orbs, squircle icon tiles, marquee strips, and bento grids
+- **Tokens & utilities**: defined in `src/app/globals.css` under `@theme inline`, with shared components in `src/components/` (`Logo`, `Reveal`, `AppHeader`, `AuthShell`, `ToastHost`)
+- **Dish tiles**: editorial serif monograms on gradient tiles (robust across platforms without emoji fonts)
+- **Mobile-first**: every flow — landing, menu editor (with live phone preview), QR studio, orders, and the customer menu — is tuned for phones first
 
 ## Getting Started
 
@@ -52,7 +65,9 @@ Open http://localhost:3000
 
 ## Environment Variables
 
-No external API keys required for core functionality. The database is a local SQLite file `dev.db` in the project root (auto-created).
+No external API keys are required for core functionality. Locally, the database is a SQLite file `dev.db` in the project root (auto-created).
+
+On Vercel, the SQLite database lives at `/tmp/qr-menu.db` and is snapshotted to Vercel Blob after every write (`persistDatabase()`), then restored automatically on cold start. The Blob store is connected through the Vercel project integration (`BLOB_STORE_ID`; Vercel injects `VERCEL_OIDC_TOKEN` at runtime, or set `BLOB_READ_WRITE_TOKEN`). Locally the Blob layer is skipped entirely.
 
 ## Architecture
 
@@ -60,16 +75,22 @@ No external API keys required for core functionality. The database is a local SQ
 src/
 ├── app/
 │   ├── api/              # REST API routes (auth, restaurants, menus, orders, qr)
-│   ├── dashboard/        # Restaurant owner pages
-│   ├── m/[slug]/        # Public customer menu page
-│   ├── login/           # Owner login
-│   ├── signup/          # Owner signup
-│   └── page.tsx         # Landing page
+│   ├── dashboard/        # Owner app: overview, menu editor, QR studio, orders, onboarding
+│   ├── m/[slug]/         # Public mobile-first customer menu + ordering
+│   ├── login/            # Optional owner login
+│   ├── signup/           # Optional owner signup (claims guest restaurants)
+│   └── page.tsx          # Landing page (design showcase + live demo QR)
+├── components/           # Logo, Reveal, AppHeader, AuthShell, ToastHost
 ├── lib/
-│   ├── db.ts            # SQLite schema + CRUD helpers
-│   └── auth.ts          # Password hashing + session management
-└── proxy.ts             # Auth guard for protected routes
+│   ├── db.ts             # SQLite schema, CRUD helpers, Blob snapshot persistence
+│   ├── auth.ts           # Password hashing + session tokens
+│   └── toast.ts          # Toast store
+└── proxy.ts              # Request middleware (no forced-auth redirects)
 ```
+
+### Guest mode
+
+Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_key` cookie (365 days) and scopes all owner queries to it. Optional signup claims guest restaurants (`UPDATE restaurants SET user_id = ? WHERE owner_key = ?`) and syncs them across devices. There is no forced signup or login redirect anywhere.
 
 ## API Endpoints
 
@@ -79,17 +100,21 @@ src/
 | POST | /api/auth/login | Log in (sets session cookie) |
 | POST | /api/auth/logout | Destroy session |
 | GET | /api/auth/me | Current session user |
-| POST | /api/restaurants | Create restaurant |
-| GET | /api/restaurants | List restaurants |
+| POST | /api/restaurants | Create restaurant (guest or signed-in; creates default menu) |
+| GET | /api/restaurants | List restaurants for current owner |
 | GET | /api/restaurants/[slug] | Get restaurant by slug |
 | POST | /api/restaurants/[slug]/menus | Create menu |
 | GET | /api/restaurants/[slug]/menus | List menus |
+| GET | /api/restaurants/[slug]/menu/[menuId]/categories | List categories |
+| POST | /api/restaurants/[slug]/menu/[menuId]/categories | Create category |
+| GET | /api/restaurants/[slug]/menu/[menuId]/items | List items |
 | POST | /api/menus/[menuId]/categories | Create category |
 | POST | /api/menus/[menuId]/items | Create item |
 | GET | /api/menus/[menuId]/items | List items |
 | DELETE | /api/menus/[menuId]/items/[itemId] | Delete item |
 | POST | /api/orders | Create order |
 | GET | /api/orders/[restaurantSlug] | List orders |
+| PATCH | /api/orders/[restaurantSlug] | Update order status |
 | POST | /api/qr-codes/[slug]/generate | Generate QR code |
 | GET | /api/qr-codes/[slug] | List QR codes |
 
@@ -107,7 +132,7 @@ vercel login
 vercel --prod
 ```
 
-Set `NODE_ENV=production` and ensure `dev.db` is writable (SQLite file in project root).
+Set `NODE_ENV=production`. Locally SQLite writes to `dev.db` in the project root; on Vercel it writes to `/tmp/qr-menu.db` and persists snapshots through the connected Vercel Blob store.
 
 ## Competitive Edge (vs MenuForma)
 

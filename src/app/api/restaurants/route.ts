@@ -70,6 +70,12 @@ export async function POST(request: NextRequest) {
       [id, name, slug, description || null, address || null, city || null, phone || null, finalUserId, ownerKey]
     );
 
+    // Every new restaurant starts with a ready-to-fill menu so the editor works immediately
+    run(
+      `INSERT INTO menus (id, restaurant_id, title, description, is_published) VALUES (?, ?, ?, ?, 1)`,
+      [crypto.randomUUID(), id, 'Main Menu', null]
+    );
+
     await persistDatabase();
     const response = NextResponse.json({ id, name, slug });
     response.cookies.set('owner_key', ownerKey, {

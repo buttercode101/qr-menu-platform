@@ -2,7 +2,10 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import Logo from '@/components/Logo';
 import { showSuccess } from '@/lib/toast';
+import { ArrowRight, ArrowUpRight, Check, Sparkles, UtensilsCrossed } from 'lucide-react';
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -28,127 +31,218 @@ export default function OnboardingPage() {
 
       if (response.ok) {
         const data = await response.json();
-        showSuccess(`🎉 "${data.name}" is live! Let's build that menu.`);
+        showSuccess(`"${data.name}" is live. Let's build that menu.`);
         router.push(`/dashboard/menu/${data.slug}`);
       } else {
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         setError(data.error || 'Failed to create restaurant');
       }
-    } catch (err) {
-      setError('Network error');
+    } catch {
+      setError('Network error — please try again.');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200">
-        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-          <span className="text-lg font-bold text-foreground"><span className="text-green-600">QR</span>Menu</span>
-          <span className="text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-full px-2.5 py-1">
-            No account needed
-          </span>
-        </div>
-      </header>
+    <div className="relative min-h-screen overflow-hidden bg-paper px-3 py-3 sm:px-4 sm:py-4">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="orb orb-lime right-[-10%] top-[-12%] h-[460px] w-[460px] opacity-50" />
+        <div className="orb orb-violet bottom-[-14%] left-[-10%] h-[420px] w-[420px] opacity-40" />
+      </div>
 
-      <div className="max-w-2xl mx-auto px-4 py-10 sm:py-12">
-        <div className="mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Set up your restaurant</h1>
-          <p className="text-gray-600 mt-2">Just a name to start — the rest is optional. No signup, no credit card, free forever.</p>
-        </div>
+      <div className="relative mx-auto grid min-h-[calc(100vh-1.5rem)] max-w-[1320px] gap-3 sm:gap-4 lg:grid-cols-[1.02fr_0.98fr]">
+        {/* Left — brand panel */}
+        <section className="glass-dark sheen relative flex flex-col overflow-hidden rounded-[2.2rem] p-7 sm:p-10 lg:rounded-[2.6rem] lg:p-12">
+          <div className="absolute inset-0 bg-dots-light opacity-25" />
+          <div
+            className="absolute -left-24 top-1/3 h-80 w-80 rounded-full opacity-60 blur-3xl"
+            style={{ background: 'radial-gradient(circle, #6c5cff66, transparent 70%)' }}
+          />
+          <div
+            className="absolute -bottom-24 -right-16 h-96 w-96 rounded-full opacity-70 blur-3xl"
+            style={{ background: 'radial-gradient(circle, #c9f24d44, transparent 70%)' }}
+          />
 
-        {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="card p-6 sm:p-8 space-y-5">
-          <div>
-            <label htmlFor="restaurant-name" className="label">
-              Restaurant name <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="restaurant-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              autoFocus
-              placeholder="e.g., Mario's Pizzeria"
-              className="input-field"
-            />
+          <div className="relative flex items-center justify-between">
+            <Logo href="/" className="[&_span]:!text-white" />
+            <span className="chip chip-lime chip-mono hidden sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-ink" /> Step 01 of 01
+            </span>
           </div>
 
-          <div>
-            <label htmlFor="restaurant-desc" className="label">
-              Description <span className="font-normal text-gray-400">(optional)</span>
-            </label>
-            <textarea
-              id="restaurant-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-              placeholder="Authentic Italian cuisine in the heart of the city"
-              className="input-field resize-none"
-            />
+          <div className="relative my-auto py-8 lg:py-10">
+            <span className="chip border border-white/10 bg-white/[0.06] text-white/70">
+              <Sparkles className="h-3 w-3 text-lime" /> No account needed
+            </span>
+            <h1 className="mt-5 max-w-md text-[clamp(2.6rem,5.5vw,4.4rem)] font-bold leading-[0.93] tracking-[-0.045em] text-white">
+              Let&apos;s get you
+              <br />
+              on the <span className="serif-italic font-normal text-lime">menu.</span>
+            </h1>
+            <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/55">
+              Just a restaurant name is required. Everything else is optional — you can polish it
+              later. No signup, no card, no catch.
+            </p>
+
+            <ul className="mt-7 space-y-2.5">
+              {['Answer two questions, tops', 'Free forever — all features included', 'Your menu is live the second you save'].map(item => (
+                <li key={item} className="flex items-center gap-2.5 text-[13.5px] text-white/70">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-lime text-ink">
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div>
-            <label htmlFor="restaurant-address" className="label">
-              Address <span className="font-normal text-gray-400">(optional)</span>
-            </label>
-            <input
-              id="restaurant-address"
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="123 Main Street"
-              className="input-field"
-            />
+          {/* floating mock preview */}
+          <div className="relative hidden lg:block">
+            <div className="glass-dark flex items-center gap-3 rounded-2xl border border-white/10 p-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[30%] bg-lime text-ink">
+                <UtensilsCrossed className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-white">Truffle Smash Burger</p>
+                <p className="text-[11px] text-white/40">Main menu · Featured</p>
+              </div>
+              <span className="rounded-full bg-lime px-3 py-1.5 text-[12px] font-bold text-ink">$14.50</span>
+            </div>
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/30">
+              A little taste of what you&apos;re about to build
+            </p>
+          </div>
+        </section>
+
+        {/* Right — form */}
+        <section className="card relative flex flex-col justify-center rounded-[2.2rem] p-6 sm:p-10 lg:rounded-[2.6rem] lg:p-12">
+          <div className="mb-7">
+            <p className="eyebrow">
+              <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Restaurant profile
+            </p>
+            <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
+              The basics, <span className="serif-italic font-normal">please.</span>
+            </h2>
+            <p className="mt-2 text-sm text-ink/50">
+              Only the name is required. We&apos;ll remember this browser — no login needed.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {error && (
+            <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]" role="alert">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="restaurant-city" className="label">
-                City <span className="font-normal text-gray-400">(optional)</span>
+              <label htmlFor="restaurant-name" className="label">
+                Restaurant name <span className="text-coral">*</span>
               </label>
               <input
-                id="restaurant-city"
+                id="restaurant-name"
                 type="text"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="New York"
-                className="input-field"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                required
+                autoFocus
+                placeholder="e.g., Mario's Pizzeria"
+                className="input-field !py-3.5 !text-base"
               />
             </div>
+
             <div>
-              <label htmlFor="restaurant-phone" className="label">
-                Phone <span className="font-normal text-gray-400">(optional)</span>
+              <label htmlFor="restaurant-desc" className="label">
+                Description <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+              </label>
+              <textarea
+                id="restaurant-desc"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Authentic Italian cuisine in the heart of the city"
+                className="input-field resize-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="restaurant-address" className="label">
+                Address <span className="normal-case tracking-normal text-ink/35">(optional)</span>
               </label>
               <input
-                id="restaurant-phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="(555) 123-4567"
+                id="restaurant-address"
+                type="text"
+                value={address}
+                onChange={e => setAddress(e.target.value)}
+                placeholder="123 Main Street"
                 className="input-field"
               />
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={loading || !name.trim()}
-            className="btn-primary w-full py-3 text-base"
-          >
-            {loading ? 'Setting things up…' : 'Create my free menu →'}
-          </button>
-          <p className="text-xs text-center text-gray-400">
-            We'll remember this browser so you can come back anytime — no login required.
-          </p>
-        </form>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="restaurant-city" className="label">
+                  City <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                </label>
+                <input
+                  id="restaurant-city"
+                  type="text"
+                  value={city}
+                  onChange={e => setCity(e.target.value)}
+                  placeholder="New York"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label htmlFor="restaurant-phone" className="label">
+                  Phone <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                </label>
+                <input
+                  id="restaurant-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={e => setPhone(e.target.value)}
+                  placeholder="(555) 123-4567"
+                  className="input-field"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading || !name.trim()}
+              className="btn-primary w-full !py-4 !text-[15px] disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <svg className="h-4 w-4 animate-spin-slow" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                  </svg>
+                  Setting things up…
+                </>
+              ) : (
+                <>
+                  Create my free menu <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+            <p className="text-center text-xs leading-relaxed text-ink/40">
+              By continuing you agree to absolutely nothing — it&apos;s free and there&apos;s no
+              account to create.
+            </p>
+          </form>
+
+          <div className="mt-6 flex items-center justify-between border-t border-ink/[0.07] pt-5 text-[12.5px]">
+            <Link href="/dashboard" className="inline-flex items-center gap-1 font-medium text-ink/55 transition hover:text-ink">
+              ← Back to dashboard
+            </Link>
+            <Link href="/login" className="inline-flex items-center gap-1 font-semibold text-ink transition hover:underline">
+              Already have an account? <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
       </div>
     </div>
   );
