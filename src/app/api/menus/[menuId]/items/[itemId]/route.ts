@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, persistDatabase } from '@/lib/db';
+import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ menuId: string; itemId: string }> }
 ) {
+  await syncDatabase();
   try {
     const { menuId, itemId } = await params;
     const menu = get('SELECT * FROM menus WHERE id = ?', [menuId]);

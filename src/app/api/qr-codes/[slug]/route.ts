@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, persistDatabase } from '@/lib/db';
+import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
 
 // GET /api/qr-codes/[slug] - list QR codes for a restaurant
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { slug } = await params;
     const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE slug = ?', [slug]);
@@ -29,6 +30,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { slug } = await params;
     const { mode, label, target_url, fg_color, bg_color } = await request.json();

@@ -1,11 +1,12 @@
 // API route for signup
 import { NextRequest, NextResponse } from 'next/server';
-import { initDatabase, run, get, createUser, getUserByEmail, persistDatabase } from '@/lib/db';
+import { initDatabase, run, get, createUser, getUserByEmail, persistDatabase, syncDatabase } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 
 initDatabase();
 
 export async function POST(request: NextRequest) {
+  await syncDatabase();
   try {
     const { email, password, name } = await request.json();
     

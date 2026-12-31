@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllRestaurants, get, getAll } from '@/lib/db';
+import { getAllRestaurants, get, getAll, syncDatabase } from '@/lib/db';
 
 // GET /api/restaurants/[slug] - find restaurant by slug
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  await syncDatabase();
   const { slug } = await params;
   
   try {

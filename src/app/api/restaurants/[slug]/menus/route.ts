@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, persistDatabase } from '@/lib/db';
+import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  await syncDatabase();
   const { slug } = await params;
   
   try {
@@ -25,6 +26,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { slug } = await params;
     const { title, description } = await request.json();

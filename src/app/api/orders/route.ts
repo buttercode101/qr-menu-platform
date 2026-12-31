@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, getAll, persistDatabase } from '@/lib/db';
+import { get, run, getAll, persistDatabase, syncDatabase } from '@/lib/db';
 
 // GET /api/orders - return all orders (dev mode)
 export async function GET(request: NextRequest) {
+  await syncDatabase();
   try {
     const result = run(
       `SELECT * FROM orders ORDER BY created_at DESC`,
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/orders - create a new order
 export async function POST(request: NextRequest) {
+  await syncDatabase();
   try {
     const body = await request.json();
     const { restaurant_id, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, items } = body;

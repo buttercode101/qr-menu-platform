@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, persistDatabase } from '@/lib/db';
+import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ menuId: string }> }
 ) {
+  await syncDatabase();
   try {
     const { menuId } = await params;
     const { name, description } = await request.json();

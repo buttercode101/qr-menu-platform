@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
-import { get, run, persistDatabase } from '@/lib/db';
+import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 
 // POST /api/qr-codes/[slug]/generate
 // Generates a QR code image for the given content and stores a record
@@ -8,6 +8,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { slug } = await params;
     const { mode, target_url } = await request.json();

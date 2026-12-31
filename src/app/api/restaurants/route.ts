@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, persistDatabase } from '@/lib/db';
+import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { verifySessionToken } from '@/lib/auth';
 
 // GET /api/restaurants - list restaurants belonging to the current owner
 // Works both for logged-in users (session cookie) and anonymous guests (owner_key cookie)
 export async function GET(request: NextRequest) {
+  await syncDatabase();
   try {
     const sessionToken = request.cookies.get('session_token')?.value;
     const ownerKey = request.cookies.get('owner_key')?.value;
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/restaurants - create a restaurant (no account required)
 export async function POST(request: NextRequest) {
+  await syncDatabase();
   try {
     const body = await request.json();
     const { name, description, address, city, phone, user_id } = body;

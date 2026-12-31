@@ -1,36 +1,86 @@
 import Database from 'better-sqlite3';
 import { join } from 'path';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'fs';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
 
 const IS_VERCEL = !!process.env.VERCEL;
+const IS_BUILD = process.env.NEXT_PHASE === 'phase-production-build';
 const DB_PATH = process.env.DB_PATH || (IS_VERCEL ? '/tmp/qr-menu.db' : join(process.cwd(), 'dev.db'));
 const BLOB_PATHNAME = 'qr-menu/dev.db';
 
 function useBlob(): boolean {
-  return !!(process.env.BLOB_STORE_ID && (process.env.VERCEL_OIDC_TOKEN || process.env.BLOB_READ_WRITE_TOKEN));
+  if (IS_BUILD) return false;
+  // On Vercel the Blob store is wired through BLOB_STORE_ID (OIDC) or a RW token.
+  // Outside Vercel, only use Blob when an explicit read-write token is provided.
+  return !!(process.env.BLOB_READ_WRITE_TOKEN || (process.env.BLOB_STORE_ID && IS_VERCEL));
 }
 
-async function downloadSnapshot() {
-  if (!useBlob() || existsSync(DB_PATH)) return;
-  try {
-    const res = await blobGet(BLOB_PATHNAME, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
-    if (res && res.stream) {
+function blobAuth(): { token: string } | { storeId: string } {
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (token) return { token };
+  return { storeId: process.env.BLOB_STORE_ID || '' };
+}
+
+function replaceLocalDb(buffer: Buffer) {
+  const tmp = `${DB_PATH}.sync-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, buffer);
+  renameSync(tmp, DB_PATH);
+}
+
+// Pull the latest DB snapshot from Vercel Blob. Safe to call at the start of every API request:
+// if the snapshot matches the local file nothing is written, otherwise the local file is replaced.
+let syncInFlight: Promise<void> | null = null;
+let lastSyncedEtag: string | null = null;
+
+export async function syncDatabase(): Promise<void> {
+  if (!useBlob()) return;
+  if (syncInFlight) {
+    await syncInFlight;
+    return;
+  }
+  syncInFlight = (async () => {
+    try {
+      const res = await blobGet(BLOB_PATHNAME, {
+        access: 'private',
+        useCache: false,
+        ...(lastSyncedEtag && existsSync(DB_PATH) ? { ifNoneMatch: lastSyncedEtag } : {}),
+        ...blobAuth(),
+      });
+      if (!res) return;
+      if (res.statusCode === 304 || !res.stream) return;
+      if (res.blob?.etag) lastSyncedEtag = res.blob.etag;
       const chunks: Uint8Array[] = [];
       for await (const chunk of res.stream as any) {
         chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
       }
-      if (chunks.length > 0) {
-        writeFileSync(DB_PATH, Buffer.concat(chunks.map(c => Buffer.from(c))));
+      if (chunks.length === 0) return;
+      const buffer = Buffer.concat(chunks.map(c => Buffer.from(c)));
+      if (buffer.length === 0) return;
+
+      let isSame = false;
+      try {
+        isSame = existsSync(DB_PATH) && readFileSync(DB_PATH).equals(buffer);
+      } catch {
+        isSame = false;
+      }
+      if (!isSame) replaceLocalDb(buffer);
+    } catch (err) {
+      // No snapshot yet (first run) or auth/network hiccup — continue with the local DB.
+      const message = (err as Error)?.message || String(err);
+      if (!/not found|404/i.test(message)) {
+        console.error('syncDatabase failed:', message);
       }
     }
-  } catch {
-    // No snapshot yet — first run will initialize a fresh database.
+  })();
+  try {
+    await syncInFlight;
+  } finally {
+    syncInFlight = null;
   }
 }
 
-// Pull the latest DB snapshot from Vercel Blob on cold start (serverless only)
-await downloadSnapshot();
+// Hydrate on cold start as early as possible (serverless only)
+await syncDatabase();
 
 let persistChain: Promise<void> = Promise.resolve();
 
@@ -45,10 +95,12 @@ export async function persistDatabase(): Promise<void> {
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: 'application/octet-stream',
-        token: process.env.BLOB_READ_WRITE_TOKEN,
+        cacheControlMaxAge: 60,
+        ...blobAuth(),
       });
+      lastSyncedEtag = null;
     } catch (err) {
-      console.error('Failed to persist database snapshot:', err);
+      console.error('Failed to persist database snapshot:', (err as Error)?.message || err);
     }
   });
   return persistChain;

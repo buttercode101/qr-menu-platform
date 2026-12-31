@@ -1,9 +1,10 @@
 // API route for login
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, persistDatabase } from '@/lib/db';
+import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { verifyPassword } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
+  await syncDatabase();
   try {
     const { email, password } = await request.json();
     

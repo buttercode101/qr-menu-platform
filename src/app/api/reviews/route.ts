@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { run, persistDatabase } from '@/lib/db';
+import { run, persistDatabase, syncDatabase } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
+  await syncDatabase();
   try {
     const body = await request.json();
     const { restaurant_id, rating, comment, user_email } = body;

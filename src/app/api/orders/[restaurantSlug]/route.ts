@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, persistDatabase } from '@/lib/db';
+import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ restaurantSlug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { restaurantSlug } = await params;
     const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE slug = ?', [restaurantSlug]);
@@ -30,6 +31,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ restaurantSlug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { restaurantSlug } = await params;
     const body = await request.json();
@@ -103,6 +105,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ restaurantSlug: string }> }
 ) {
+  await syncDatabase();
   try {
     const { restaurantSlug } = await params;
     const body = await request.json();

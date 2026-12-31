@@ -1,9 +1,10 @@
 // API route for logout
 import { NextRequest, NextResponse } from 'next/server';
 import { destroySession } from '@/lib/auth';
-import { persistDatabase } from '@/lib/db';
+import { persistDatabase, syncDatabase } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
+  await syncDatabase();
   let bodyToken: string | undefined;
   try {
     const body = await request.json();
