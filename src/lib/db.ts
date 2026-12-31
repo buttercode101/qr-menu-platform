@@ -42,6 +42,7 @@ function initDb(db: Database.Database) {
       languages TEXT DEFAULT 'en',
       primary_language TEXT DEFAULT 'en',
       google_review_url TEXT,
+      owner_key TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
@@ -186,6 +187,13 @@ function initDb(db: Database.Database) {
       FOREIGN KEY (restaurant_id) REFERENCES restaurants (id) ON DELETE CASCADE
     )
   `);
+
+  // Lightweight migrations for existing databases
+  try {
+    db.exec(`ALTER TABLE restaurants ADD COLUMN owner_key TEXT`);
+  } catch {
+    // column already exists
+  }
 }
 
 // Initialize database on first use

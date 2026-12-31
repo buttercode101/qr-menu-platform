@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useParams } from 'next/navigation';
 import { showSuccess } from '@/lib/toast';
 
 interface Category {
@@ -32,7 +32,8 @@ const MODE_LABEL: Record<string, string> = {
 
 export default function MenuPage() {
   const searchParams = useSearchParams();
-  const slug = searchParams.get('restaurant') || '';
+  const routeParams = useParams();
+  const slug = searchParams.get('restaurant') || (routeParams.slug as string) || '';
   const mode = searchParams.get('mode') || 'unified';
 
   const [restaurant, setRestaurant] = useState<any>(null);

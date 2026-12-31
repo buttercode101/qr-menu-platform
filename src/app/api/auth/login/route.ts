@@ -29,6 +29,12 @@ export async function POST(request: NextRequest) {
     // Create session
     const { createSessionToken } = await import('@/lib/auth');
     const token = createSessionToken(user.id);
+
+    // Claim any guest restaurants created in this browser
+    const ownerKey = request.cookies.get('owner_key')?.value;
+    if (ownerKey) {
+      run('UPDATE restaurants SET user_id = ? WHERE owner_key = ?', [user.id, ownerKey]);
+    }
     
     const response = NextResponse.json({
       id: user.id,

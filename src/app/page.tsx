@@ -12,8 +12,11 @@ export default function Home() {
               </span>
             </div>
             <div className="flex items-center gap-3">
-              <Link href="/dashboard" className="text-sm font-medium text-gray-600 hover:text-foreground transition">
-                Dashboard
+              <Link href="/login" className="text-sm font-medium text-gray-600 hover:text-foreground transition hidden sm:inline">
+                Sign in
+              </Link>
+              <Link href="/dashboard/onboarding" className="btn-primary px-4 py-2 text-sm">
+                Build my menu free
               </Link>
             </div>
           </div>
@@ -23,13 +26,26 @@ export default function Home() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <section className="mb-16">
           <div className="text-center mb-16">
-            <h1 className="text-5xl md:text-6xl font-bold text-foreground mb-6 leading-none">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded-full px-3 py-1 mb-5">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+              No signup. No credit card. Free forever.
+            </span>
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-foreground mb-6 leading-none">
               Create a Free QR Code Menu for Your Restaurant
             </h1>
             <p className="text-lg text-gray-600 mb-8 max-w-2xl mx-auto leading-relaxed">
               Turn your menu into a scannable QR code that customers can view on their phones. 
               Unlimited items, multilingual support, allergen labels, and online ordering—all free.
             </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <Link href="/dashboard/onboarding" className="btn-primary w-full sm:w-auto text-base">
+                Build my menu free →
+              </Link>
+              <Link href="/dashboard" className="btn-outline w-full sm:w-auto text-base">
+                Open dashboard
+              </Link>
+            </div>
+            <p className="mt-3 text-xs text-gray-400">Start in 10 seconds — we'll only ask for a restaurant name.</p>
           </div>
 
           <div className="grid md:grid-cols-3 gap-6 mb-10">

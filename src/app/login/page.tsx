@@ -44,7 +44,7 @@ export default function LoginPage() {
             <span className="text-green-600">QR</span>Menu
           </Link>
           <h1 className="mt-6 text-3xl font-bold text-foreground">Welcome back</h1>
-          <p className="mt-2 text-gray-500">Sign in to manage your restaurant</p>
+          <p className="mt-2 text-gray-500">Sign in to sync your menus across devices. Totally optional.</p>
         </div>
 
         <div className="card p-8">
@@ -114,6 +114,12 @@ export default function LoginPage() {
               Sign up free
             </Link>
           </p>
+
+          <div className="mt-4 pt-4 border-t border-gray-100 text-center">
+            <Link href="/dashboard" className="text-sm font-medium text-green-600 hover:underline">
+              ← Continue without an account
+            </Link>
+          </div>
         </div>
       </div>
     </div>

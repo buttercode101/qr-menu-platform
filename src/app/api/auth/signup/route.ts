@@ -24,14 +24,21 @@ export async function POST(request: NextRequest) {
     }
     
     // Create user
-    const result = createUser({
+    createUser({
       email,
       name,
       password_hash: hashPassword(password),
     });
-    
-    // Get the inserted user ID
-    const userId = result.lastInsertRowid ? String(result.lastInsertRowid) : '';
+
+    // Get the inserted user ID (UUID generated inside createUser)
+    const created = getUserByEmail(email);
+    const userId = created?.id || '';
+
+    // Claim any guest restaurants created in this browser
+    const ownerKey = request.cookies.get('owner_key')?.value;
+    if (ownerKey && userId) {
+      run('UPDATE restaurants SET user_id = ? WHERE owner_key = ?', [userId, ownerKey]);
+    }
     
     // Create session
     const { createSessionToken } = await import('@/lib/auth');

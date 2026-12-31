@@ -1,23 +1,84 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run } from '@/lib/db';
+import { get, getAll, run } from '@/lib/db';
+import { verifySessionToken } from '@/lib/auth';
 
+// GET /api/restaurants - list restaurants belonging to the current owner
+// Works both for logged-in users (session cookie) and anonymous guests (owner_key cookie)
+export async function GET(request: NextRequest) {
+  try {
+    const sessionToken = request.cookies.get('session_token')?.value;
+    const ownerKey = request.cookies.get('owner_key')?.value;
+
+    let restaurants: any[] = [];
+
+    if (sessionToken) {
+      const user = verifySessionToken(sessionToken);
+      if (user) {
+        restaurants = getAll(
+          'SELECT * FROM restaurants WHERE user_id = ? ORDER BY created_at DESC',
+          [user.id]
+        );
+      }
+    }
+
+    if (restaurants.length === 0 && ownerKey) {
+      restaurants = getAll(
+        'SELECT * FROM restaurants WHERE owner_key = ? ORDER BY created_at DESC',
+        [ownerKey]
+      );
+    }
+
+    return NextResponse.json({ restaurants });
+  } catch (error) {
+    console.error('Error listing restaurants:', error);
+    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+  }
+}
+
+// POST /api/restaurants - create a restaurant (no account required)
 export async function POST(request: NextRequest) {
   try {
-    const { name, description, address, city, phone, user_id } = await request.json();
-    
-    if (!name) {
+    const body = await request.json();
+    const { name, description, address, city, phone, user_id } = body;
+
+    if (!name || !String(name).trim()) {
       return NextResponse.json({ error: 'Restaurant name is required' }, { status: 400 });
     }
-    
+
     const id = crypto.randomUUID();
-    const slug = makeSlug(name);
-    
+    const baseSlug = makeSlug(String(name));
+    let slug = baseSlug;
+    let suffix = 2;
+    while (get('SELECT id FROM restaurants WHERE slug = ?', [slug])) {
+      slug = `${baseSlug}-${suffix}`;
+      suffix++;
+    }
+
+    // Attach to logged-in user if present, otherwise guest owner key
+    const sessionToken = request.cookies.get('session_token')?.value;
+    const sessionUser = sessionToken ? verifySessionToken(sessionToken) : null;
+    let ownerKey = request.cookies.get('owner_key')?.value || '';
+    if (!ownerKey) {
+      ownerKey = crypto.randomUUID();
+    }
+
+    const finalUserId = sessionUser?.id || (typeof user_id === 'string' && user_id.length > 0 ? user_id : '');
+
     run(
-      `INSERT INTO restaurants (id, name, slug, description, address, city, phone, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, name, slug, description || null, address || null, city || null, phone || null, user_id || '']
+      `INSERT INTO restaurants (id, name, slug, description, address, city, phone, user_id, owner_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, name, slug, description || null, address || null, city || null, phone || null, finalUserId, ownerKey]
     );
-    
-    return NextResponse.json({ id, name, slug, menu_id: crypto.randomUUID() });
+
+    const response = NextResponse.json({ id, name, slug });
+    response.cookies.set('owner_key', ownerKey, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 365 * 24 * 60 * 60,
+      path: '/',
+    });
+    return response;
   } catch (error) {
     console.error('Error creating restaurant:', error);
     return NextResponse.json({ error: 'Failed' }, { status: 500 });

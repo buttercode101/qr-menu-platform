@@ -44,13 +44,10 @@ export default function DashboardPage() {
   useEffect(() => {
     async function load() {
       try {
+        // Get current user (optional — guests can use everything without an account)
         const meRes = await fetch('/api/auth/me');
         const meData = await meRes.json();
-        if (!meData.user) {
-          router.push('/login');
-          return;
-        }
-        setUser(meData.user);
+        setUser(meData.user || null);
 
         const restRes = await fetch('/api/restaurants');
         const restData = await restRes.json();
@@ -109,14 +106,28 @@ export default function DashboardPage() {
                 <span className="text-green-600">QR</span>Menu Platform
               </Link>
             </div>
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-gray-600 hidden sm:inline">{user?.name || user?.email}</span>
-              <button
-                onClick={handleSignOut}
-                className="text-sm text-gray-500 hover:text-gray-700 transition"
-              >
-                Sign Out
-              </button>
+            <div className="flex items-center gap-3 sm:gap-4">
+              {user ? (
+                <>
+                  <span className="text-sm text-gray-600 hidden sm:inline">{user?.name || user?.email}</span>
+                  <button
+                    onClick={handleSignOut}
+                    className="text-sm text-gray-500 hover:text-gray-700 transition"
+                  >
+                    Sign Out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-full px-2.5 py-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                    Guest mode · no account needed
+                  </span>
+                  <Link href="/login" className="text-sm text-gray-500 hover:text-gray-700 transition">
+                    Sign in to sync
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>

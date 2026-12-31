@@ -14,7 +14,9 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - **Basic analytics** (views, scans, orders)
 
 ### Restaurant Owner
-- Signup / login / logout with session cookies
+- **No signup, no credit card, no forced account** — create a restaurant in seconds
+- Guest mode: owner access is remembered via an HTTP-only `owner_key` cookie (365 days)
+- Optional signup / login syncs menus across devices and claims any guest restaurants
 - Dashboard with overview, orders, menus, QR codes tabs
 - Onboarding flow to create restaurant profile
 - Menu editor: categories + items with prices, allergens, dietary tags

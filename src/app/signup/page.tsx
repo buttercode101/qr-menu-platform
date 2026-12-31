@@ -44,7 +44,7 @@ export default function SignupPage() {
             <span className="text-green-600">QR</span>Menu
           </Link>
           <h1 className="mt-6 text-3xl font-bold text-foreground">Get started free</h1>
-          <p className="mt-2 text-gray-500">Create your restaurant account in seconds.</p>
+          <p className="mt-2 text-gray-500">Accounts are optional — they just sync your menu across devices.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -107,6 +107,12 @@ export default function SignupPage() {
             Log in
           </Link>
         </p>
+
+        <div className="mt-4 pt-4 border-t border-gray-100 text-center">
+          <Link href="/dashboard/onboarding" className="text-sm font-medium text-green-600 hover:underline">
+            Skip signup — build my menu free →
+          </Link>
+        </div>
       </div>
     </div>
   );
