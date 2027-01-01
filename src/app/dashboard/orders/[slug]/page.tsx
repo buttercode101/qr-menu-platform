@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
@@ -646,8 +647,9 @@ export default function OrdersPage() {
         )}
       </div>
 
-      {/* Hidden until printed: a crisp 80mm kitchen ticket for the pass */}
-      {printOrder && (() => {
+      {/* Hidden until printed: a crisp 80mm kitchen ticket for the pass.
+          Portaled to <body> so print CSS can hide the entire app cleanly. */}
+      {printOrder && typeof document !== 'undefined' && createPortal((() => {
         const meta = TYPE_META[printOrder.order_type] || {
           icon: Receipt,
           label: printOrder.order_type || 'Order',
@@ -750,7 +752,7 @@ export default function OrdersPage() {
             </div>
           </div>
         );
-      })()}
+      })(), document.body)}
     </div>
   );
 }

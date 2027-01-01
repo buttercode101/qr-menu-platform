@@ -714,19 +714,16 @@
   body {
     background: #fff !important;
   }
+  body > *:not(#kitchen-ticket) {
+    display: none !important;
+  }
   body * {
-    visibility: hidden !important;
     box-shadow: none !important;
     animation: none !important;
   }
-  #kitchen-ticket,
-  #kitchen-ticket * {
-    visibility: visible !important;
-  }
   .kitchen-ticket {
     display: block !important;
-    position: absolute;
-    inset: 0 auto auto 0;
+    position: static !important;
     width: 100%;
     background: #fff;
     color: #000;
