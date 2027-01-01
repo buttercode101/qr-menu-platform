@@ -28,10 +28,11 @@ export async function GET(
       primary_language: string | null;
       google_review_url: string | null;
       accepting_orders: number | null;
+      template: string | null;
     }>(
       `SELECT id, name, slug, description, address, city, state, zip, phone, website,
               logo_url, hero_image_url, currency, languages, primary_language,
-              google_review_url, accepting_orders
+              google_review_url, accepting_orders, template
        FROM restaurants WHERE slug = ?`,
       [slug]
     );
@@ -83,6 +84,7 @@ export async function GET(
         languages: restaurant.languages || '["en"]',
         primary_language: restaurant.primary_language || 'en',
         accepting_orders: restaurant.accepting_orders === 0 ? 0 : 1,
+        template: restaurant.template || 'glass',
       },
       menus: fullMenus,
     });

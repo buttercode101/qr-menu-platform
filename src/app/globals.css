@@ -729,3 +729,213 @@
     color: #000;
   }
 }
+
+/* Solid modal surface — glass cards are gorgeous, but dialogs need crisp contrast. */
+.modal-surface.card {
+  background: linear-gradient(160deg, #fcfbf7 0%, #f4f1e9 100%) !important;
+  border-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* ---------- Customer menu design templates ---------- */
+.menu-template {
+  --tpl-bg: #f3f1ea;
+  --tpl-ink: #0b0b0c;
+  --tpl-card: rgba(255, 255, 255, 0.78);
+  --tpl-card-border: rgba(255, 255, 255, 0.75);
+  --tpl-accent: #c9f24d;
+  --tpl-accent-ink: #0b0b0c;
+  --tpl-strong: #0b0b0c;
+  --tpl-strong-ink: #f7f6f1;
+  --tpl-hero-a: #26262c;
+  --tpl-hero-b: #0b0b0c;
+  --tpl-radius: 1.6rem;
+  background-color: var(--tpl-bg);
+  color: var(--tpl-ink);
+}
+.menu-template[data-template="bistro"] {
+  --tpl-bg: #f6efe1;
+  --tpl-ink: #2b1d10;
+  --tpl-card: rgba(255, 250, 240, 0.84);
+  --tpl-card-border: rgba(43, 29, 16, 0.1);
+  --tpl-accent: #f0b24b;
+  --tpl-accent-ink: #2b1d10;
+  --tpl-strong: #2b1d10;
+  --tpl-strong-ink: #fff8ec;
+  --tpl-hero-a: #3a2414;
+  --tpl-hero-b: #1c1008;
+  --tpl-radius: 1.15rem;
+}
+.menu-template[data-template="midnight"] {
+  --tpl-bg: #0c0d12;
+  --tpl-ink: #f4f1e8;
+  --tpl-card: rgba(255, 255, 255, 0.065);
+  --tpl-card-border: rgba(255, 255, 255, 0.12);
+  --tpl-accent: #d8ff5f;
+  --tpl-accent-ink: #101207;
+  --tpl-strong: #f4f1e8;
+  --tpl-strong-ink: #0c0d12;
+  --tpl-hero-a: #242838;
+  --tpl-hero-b: #05060a;
+  --tpl-radius: 1.6rem;
+}
+.menu-template[data-template="riviera"] {
+  --tpl-bg: #eef6f4;
+  --tpl-ink: #0b2b32;
+  --tpl-card: rgba(255, 255, 255, 0.84);
+  --tpl-card-border: rgba(11, 43, 50, 0.09);
+  --tpl-accent: #ffb199;
+  --tpl-accent-ink: #2a0d06;
+  --tpl-strong: #0b2b32;
+  --tpl-strong-ink: #f2fbfa;
+  --tpl-hero-a: #0f7f8c;
+  --tpl-hero-b: #0a3844;
+  --tpl-radius: 1.9rem;
+}
+.menu-template[data-template="sakura"] {
+  --tpl-bg: #fbf3f4;
+  --tpl-ink: #2a1520;
+  --tpl-card: rgba(255, 255, 255, 0.82);
+  --tpl-card-border: rgba(42, 21, 32, 0.08);
+  --tpl-accent: #ff9db4;
+  --tpl-accent-ink: #2a1520;
+  --tpl-strong: #2a1520;
+  --tpl-strong-ink: #fff5f7;
+  --tpl-hero-a: #7a2747;
+  --tpl-hero-b: #3c1626;
+  --tpl-radius: 2rem;
+}
+.menu-template[data-template="mono"] {
+  --tpl-bg: #f3f3f0;
+  --tpl-ink: #111111;
+  --tpl-card: rgba(255, 255, 255, 0.86);
+  --tpl-card-border: rgba(17, 17, 17, 0.14);
+  --tpl-accent: #111111;
+  --tpl-accent-ink: #fafaf7;
+  --tpl-strong: #111111;
+  --tpl-strong-ink: #fafaf7;
+  --tpl-hero-a: #2c2c2c;
+  --tpl-hero-b: #0c0c0c;
+  --tpl-radius: 0.65rem;
+}
+
+.menu-template .bg-paper,
+.menu-template .bg-paper-2 {
+  background-color: var(--tpl-bg) !important;
+}
+.menu-template .bg-paper\/80 {
+  background-color: color-mix(in srgb, var(--tpl-bg) 82%, transparent) !important;
+  border-color: color-mix(in srgb, var(--tpl-ink) 8%, transparent) !important;
+}
+.menu-template .bg-paper\/85 {
+  background-color: color-mix(in srgb, var(--tpl-bg) 86%, transparent) !important;
+}
+.menu-template .from-paper {
+  --tw-gradient-from: var(--tpl-bg) !important;
+}
+.menu-template .via-paper\/90 {
+  --tw-gradient-via: color-mix(in srgb, var(--tpl-bg) 90%, transparent) !important;
+}
+.menu-template .text-ink {
+  color: var(--tpl-ink) !important;
+}
+.menu-template .card {
+  background: var(--tpl-card) !important;
+  border-color: var(--tpl-card-border) !important;
+  border-radius: var(--tpl-radius) !important;
+}
+.menu-template .glass-dark {
+  background: linear-gradient(150deg, var(--tpl-hero-a), var(--tpl-hero-b)) !important;
+}
+.menu-template .bg-ink {
+  background-color: var(--tpl-strong) !important;
+  color: var(--tpl-strong-ink) !important;
+}
+.menu-template .text-paper,
+.menu-template .chip-ink {
+  color: var(--tpl-strong-ink) !important;
+}
+.menu-template .chip-ink {
+  background-color: var(--tpl-strong) !important;
+}
+.menu-template .bg-lime {
+  background-color: var(--tpl-accent) !important;
+  color: var(--tpl-accent-ink) !important;
+}
+.menu-template .bg-lime\/70,
+.menu-template .bg-lime\/80 {
+  background-color: color-mix(in srgb, var(--tpl-accent) 78%, transparent) !important;
+  color: var(--tpl-accent-ink) !important;
+}
+.menu-template .bg-lime\/15 {
+  background-color: color-mix(in srgb, var(--tpl-accent) 18%, transparent) !important;
+}
+.menu-template .text-lime {
+  color: var(--tpl-accent) !important;
+}
+.menu-template .border-lime\/30 {
+  border-color: color-mix(in srgb, var(--tpl-accent) 40%, transparent) !important;
+}
+.menu-template .ring-ink\/80 {
+  --tw-ring-color: var(--tpl-ink) !important;
+}
+.menu-template .bg-ink\/\[0\.06\],
+.menu-template .bg-ink\/\[0\.04\] {
+  background-color: color-mix(in srgb, var(--tpl-ink) 7%, transparent) !important;
+}
+.menu-template .border-ink\/\[0\.06\],
+.menu-template .border-ink\/\[0\.07\],
+.menu-template .border-ink\/10 {
+  border-color: color-mix(in srgb, var(--tpl-ink) 11%, transparent) !important;
+}
+.menu-template .input-field {
+  background-color: color-mix(in srgb, var(--tpl-card) 92%, white);
+  color: var(--tpl-ink);
+  border-color: color-mix(in srgb, var(--tpl-ink) 14%, transparent);
+}
+.menu-template .input-field::placeholder {
+  color: color-mix(in srgb, var(--tpl-ink) 45%, transparent);
+}
+.menu-template .input-field:focus {
+  border-color: var(--tpl-ink);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tpl-accent) 55%, transparent);
+}
+
+/* Midnight needs a few extra inversions for translucent surfaces & muted type */
+.menu-template[data-template="midnight"] .bg-white\/50,
+.menu-template[data-template="midnight"] .bg-white\/55,
+.menu-template[data-template="midnight"] .bg-white\/60,
+.menu-template[data-template="midnight"] .bg-white\/70,
+.menu-template[data-template="midnight"] .bg-white\/80,
+.menu-template[data-template="midnight"] .bg-white\/85 {
+  background-color: var(--tpl-card) !important;
+}
+.menu-template[data-template="midnight"] [class*="text-ink/"] {
+  color: color-mix(in srgb, var(--tpl-ink) 64%, transparent) !important;
+}
+.menu-template[data-template="midnight"] [class*="border-ink/"] {
+  border-color: color-mix(in srgb, var(--tpl-ink) 14%, transparent) !important;
+}
+.menu-template[data-template="midnight"] [class*="bg-ink/"] {
+  background-color: color-mix(in srgb, var(--tpl-ink) 12%, transparent) !important;
+}
+.menu-template[data-template="midnight"] .bg-coral-soft {
+  background-color: rgba(255, 106, 74, 0.16) !important;
+}
+.menu-template[data-template="midnight"] .text-\[\#c53c1f\] {
+  color: #ffb3a3 !important;
+}
+.menu-template[data-template="midnight"] .chip-glass {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+.menu-template[data-template="midnight"] .input-field {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  color: var(--tpl-ink) !important;
+}
+.menu-template[data-template="midnight"] .bg-coral\/25 {
+  background-color: rgba(255, 106, 74, 0.18) !important;
+}
+.menu-template[data-template="mono"] .from-paper {
+  --tw-gradient-from: #f3f3f0 !important;
+}

@@ -9,6 +9,7 @@ type IncomingItem = {
   dietary_tags?: unknown;
   allergens?: unknown;
   is_featured?: unknown;
+  photo_url?: unknown;
 };
 type IncomingCategory = { name?: unknown; items?: IncomingItem[] };
 
@@ -63,9 +64,16 @@ export async function POST(
         const description = typeof raw.description === 'string' ? raw.description.trim().slice(0, 600) || null : null;
         const dietary = Array.isArray(raw.dietary_tags) ? raw.dietary_tags.map(String).filter(Boolean).slice(0, 10) : [];
         const allergens = Array.isArray(raw.allergens) ? raw.allergens.map(String).filter(Boolean).slice(0, 20) : [];
+        let photoUrl: string | null = null;
+        if (typeof raw.photo_url === 'string' && raw.photo_url.trim()) {
+          const candidate = raw.photo_url.trim();
+          if (/^https?:\/\//i.test(candidate) || candidate.startsWith('/')) {
+            photoUrl = candidate.slice(0, 800);
+          }
+        }
         run(
-          `INSERT INTO items (id, menu_id, category_id, name, description, price, allergens, dietary_tags, is_available, is_featured, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          `INSERT INTO items (id, menu_id, category_id, name, description, price, photo_url, allergens, dietary_tags, is_available, is_featured, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
           [
             crypto.randomUUID(),
             menuId,
@@ -73,6 +81,7 @@ export async function POST(
             name,
             description,
             Math.round(price * 100) / 100,
+            photoUrl,
             JSON.stringify(allergens),
             JSON.stringify(dietary),
             raw.is_featured ? 1 : 0,

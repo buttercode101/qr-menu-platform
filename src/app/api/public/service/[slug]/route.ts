@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { rateLimit } from '@/lib/rate-limit';
 
 // POST /api/public/service/[slug] — guest asks for a waiter or the bill from their table.
 export async function POST(
@@ -7,6 +8,13 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   await syncDatabase();
+  const limited = rateLimit(request, 'service', 20, 60_000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: 'Too many requests — please wait a moment and try again.' },
+      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } }
+    );
+  }
   try {
     const { slug } = await params;
     const body = await request.json().catch(() => ({}));

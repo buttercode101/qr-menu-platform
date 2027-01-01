@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     const ownerKey = request.cookies.get('owner_key')?.value;
 
     let restaurants: any[] = [];
-    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, created_at, updated_at`;
+    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
 
     if (sessionToken) {
       const user = verifySessionToken(sessionToken);

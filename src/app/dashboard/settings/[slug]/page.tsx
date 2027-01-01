@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
 import { CURRENCIES } from '@/lib/format';
 import { LANGUAGES, type LangCode } from '@/lib/i18n';
+import { MENU_TEMPLATES, type TemplateId } from '@/lib/templates';
 import {
   CircleAlert,
   Copy,
@@ -18,6 +20,8 @@ import {
   ExternalLink,
   Volume2,
   VolumeX,
+  Palette,
+  Sparkles,
 } from 'lucide-react';
 
 interface SettingsForm {
@@ -35,6 +39,7 @@ interface SettingsForm {
   currency: string;
   google_review_url: string;
   accepting_orders: boolean;
+  template: TemplateId;
 }
 
 function parseLangs(raw: string | null | undefined, primary: string | null | undefined): LangCode[] {
@@ -77,6 +82,7 @@ export default function SettingsPage() {
     currency: 'USD',
     google_review_url: '',
     accepting_orders: true,
+    template: 'glass',
   });
   const [languages, setLanguages] = useState<LangCode[]>(['en']);
   const [primaryLang, setPrimaryLang] = useState<LangCode>('en');
@@ -130,6 +136,7 @@ export default function SettingsPage() {
           currency: r.currency || 'USD',
           google_review_url: r.google_review_url || '',
           accepting_orders: r.accepting_orders !== 0,
+          template: MENU_TEMPLATES.some(t => t.id === r.template) ? (r.template as TemplateId) : 'glass',
         });
         const langs = parseLangs(r.languages, r.primary_language);
         setLanguages(langs);
@@ -355,6 +362,121 @@ export default function SettingsPage() {
                 </button>
                 <span className="text-[11.5px] text-ink/40">
                   Plays a chime in your dashboard when a ticket arrives.
+                </span>
+              </div>
+            </section>
+
+            {/* Menu design templates */}
+            <section className="card rounded-[2rem] p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-lime">
+                    <Palette className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                      Menu design
+                    </p>
+                    <h2 className="text-xl font-bold tracking-[-0.02em]">
+                      Pick a look. <span className="serif-italic font-normal">Stand out.</span>
+                    </h2>
+                  </div>
+                </div>
+                <Link
+                  href={`/m/${slug}`}
+                  target="_blank"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-ink/10 bg-white/60 px-3.5 text-[12px] font-semibold text-ink/65 transition hover:bg-white active:scale-95"
+                >
+                  Preview live <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-ink/50">
+                Six art-directed themes built for real restaurants — each one restyles the hero,
+                cards, typography and accents on your public menu. Switch anytime, no rebuild.
+              </p>
+
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {MENU_TEMPLATES.map(tpl => {
+                  const selected = form.template === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => setForm(f => ({ ...f, template: tpl.id }))}
+                      aria-pressed={selected}
+                      className={`group relative overflow-hidden rounded-[1.35rem] border p-2 text-left transition active:scale-[0.98] ${
+                        selected
+                          ? 'border-ink bg-white shadow-[0_14px_34px_-18px_rgba(11,11,12,0.5)] ring-2 ring-ink'
+                          : 'border-ink/[0.08] bg-white/50 hover:border-ink/25 hover:bg-white/80'
+                      }`}
+                    >
+                      <div
+                        className="relative h-[92px] overflow-hidden rounded-[0.95rem]"
+                        style={{ background: tpl.bg }}
+                      >
+                        <div
+                          className="h-[38px] w-full px-2.5 pt-2.5"
+                          style={{
+                            background: `linear-gradient(145deg, ${tpl.hero[0]}, ${tpl.hero[1]})`,
+                          }}
+                        >
+                          <div className="h-1.5 w-14 rounded-full" style={{ background: tpl.accent }} />
+                          <div className="mt-1.5 h-1 w-20 rounded-full bg-white/45" />
+                        </div>
+                        <div className="space-y-1.5 p-2">
+                          {[0.72, 0.55, 0.64].map((w, i) => (
+                            <div
+                              key={i}
+                              className="flex items-center gap-1.5 rounded-lg px-1.5 py-1"
+                              style={{
+                                background: tpl.card,
+                                border: `1px solid color-mix(in srgb, ${tpl.ink} 9%, transparent)`,
+                              }}
+                            >
+                              <span
+                                className="h-3.5 w-3.5 shrink-0 rounded-md"
+                                style={{ background: i === 1 ? tpl.accent : `${tpl.ink}22` }}
+                              />
+                              <span
+                                className="h-1.5 rounded-full"
+                                style={{ width: `${w * 70}%`, background: `${tpl.ink}55` }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        {selected && (
+                          <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-white text-ink shadow">
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2 px-0.5 pb-0.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="truncate text-[12.5px] font-bold tracking-[-0.01em]">
+                            {tpl.name}
+                          </p>
+                          <span className="flex shrink-0 -space-x-1">
+                            {tpl.swatches.slice(0, 3).map(c => (
+                              <span
+                                key={c}
+                                className="h-2.5 w-2.5 rounded-full ring-1 ring-white"
+                                style={{ background: c }}
+                              />
+                            ))}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 text-[10.5px] text-ink/45">{tpl.tagline}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 text-[11.5px] text-ink/55">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-ink/45" />
+                <span>
+                  Selected: <strong className="font-semibold text-ink">{MENU_TEMPLATES.find(t => t.id === form.template)?.name}</strong>.
+                  Save changes to publish it to every QR code.
                 </span>
               </div>
             </section>

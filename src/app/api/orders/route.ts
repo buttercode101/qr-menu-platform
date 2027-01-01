@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, getAll, persistDatabase, syncDatabase } from '@/lib/db';
 import { verifySessionToken } from '@/lib/auth';
+import { rateLimit } from '@/lib/rate-limit';
 
 // GET /api/orders - orders across the current owner's restaurants (session or guest cookie)
 export async function GET(request: NextRequest) {
@@ -36,6 +37,13 @@ export async function GET(request: NextRequest) {
 // POST /api/orders - create a new customer order. Prices are always resolved server-side.
 export async function POST(request: NextRequest) {
   await syncDatabase();
+  const limited = rateLimit(request, 'orders', 25, 60_000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: 'Too many orders in a short time. Please wait a moment and try again.' },
+      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } }
+    );
+  }
   try {
     const body = await request.json();
     const { restaurant_id, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, items } = body;

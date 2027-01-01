@@ -15,7 +15,12 @@ import {
   StickyNote,
   BellRing,
   ReceiptText,
+  Palette,
+  LayoutTemplate,
+  Image as ImageIcon,
+  Upload,
 } from 'lucide-react';
+import { MENU_TEMPLATES, DISH_PHOTOS } from '@/lib/templates';
 
 const APP_URL = 'https://qr-menu-platform-beta.vercel.app';
 
@@ -47,7 +52,7 @@ const FAQS = [
   },
   {
     q: 'What can I put on my menu?',
-    a: 'Unlimited categories and items with prices, descriptions, allergen labels, dietary tags, availability toggles, and featured picks. The whole menu renders in a fast, mobile-first experience.',
+    a: 'Unlimited categories and items with prices, descriptions, dish photos, allergen labels, dietary tags, availability toggles, and featured picks — plus six art-directed menu themes and four starter menu templates. You can also import an existing menu from a PDF or pasted text.',
   },
   {
     q: 'Where is my data stored?',
@@ -163,6 +168,10 @@ const EXTRAS = [
   { icon: StickyNote, title: 'Dish sheets with notes', body: 'Tap any dish for photos, the full story, allergens, quantity and a note for the kitchen before adding.', accent: 'bg-sky text-ink' },
   { icon: BellRing, title: 'Call waiter & request bill', body: 'Guests tap once at the table — the request lands at the top of your kitchen feed with a chime.', accent: 'bg-coral text-white' },
   { icon: ReceiptText, title: 'Printable kitchen tickets', body: 'Print a crisp 80mm ticket for any order — items, notes, table and total — right from the order card.', accent: 'bg-lime text-ink' },
+  { icon: FileText, title: 'Upload a PDF menu', body: 'Drop in your printed menu as a PDF. We read every page on-device, pull out dishes and prices, and let you polish before importing.', accent: 'bg-sky text-ink' },
+  { icon: LayoutTemplate, title: 'Starter menu templates', body: 'Café, pizzeria, bistro and izakaya skeletons with categories, descriptions, allergens and photos — one tap to add.', accent: 'bg-violet text-white' },
+  { icon: Palette, title: 'Six art-directed designs', body: 'Liquid Glass, Bistro Paper, Midnight Supper, Riviera, Sakura and Gallery Mono — switch your whole menu look in one tap.', accent: 'bg-coral text-white' },
+  { icon: ImageIcon, title: 'Dish photo studio', body: 'Upload your own food photos or pick from a built-in library of eight editorial dish shots — every dish gets its moment.', accent: 'bg-lime text-ink' },
 ];
 
 const MARQUEE_ITEMS = [
@@ -174,6 +183,9 @@ const MARQUEE_ITEMS = [
   '12 languages · RTL ready',
   'Free forever',
   'No credit card',
+  'PDF menu import',
+  '6 design themes',
+  'Dish photo studio',
 ];
 
 export default async function Home() {
@@ -192,6 +204,7 @@ export default async function Home() {
           <div className="hidden items-center gap-1 md:flex">
             {[
               ['Features', '#features'],
+              ['Designs', '#designs'],
               ['QR modes', '#modes'],
               ['Pricing', '#pricing'],
               ['FAQ', '#faq'],
@@ -647,6 +660,160 @@ export default async function Home() {
               </div>
             </Reveal>
           </div>
+        </div>
+      </section>
+
+      {/* ============ DESIGN STUDIO ============ */}
+      <section id="designs" className="relative scroll-mt-24 py-16 sm:py-24">
+        <div className="wrap">
+          <Reveal>
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-2xl">
+                <span className="eyebrow">
+                  <span className="h-1.5 w-1.5 rounded-full bg-coral" /> Design studio
+                </span>
+                <h2 className="mt-3 text-[clamp(2.1rem,4.8vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.045em]">
+                  Six restaurant identities.
+                  <br />
+                  <span className="serif-italic font-normal text-ink/55">One scan.</span>
+                </h2>
+                <p className="mt-4 max-w-xl text-[14.5px] leading-relaxed text-ink/55">
+                  Your menu shouldn&apos;t look like a spreadsheet. Choose an art-directed theme in
+                  Settings and every dish card, hero, accent and button transforms — no designer,
+                  no rebuild, no extra cost.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {DISH_PHOTOS.slice(0, 5).map((p, i) => (
+                  <img
+                    key={p.id}
+                    src={p.url}
+                    alt={p.label}
+                    loading="lazy"
+                    className="h-14 w-14 rounded-2xl object-cover shadow-[0_10px_24px_-12px_rgba(11,11,12,0.5)] ring-2 ring-paper"
+                    style={{ marginInlineStart: i === 0 ? 0 : -18, transform: `rotate(${(i - 2) * 3}deg)` }}
+                  />
+                ))}
+                <span className="ms-2 max-w-[110px] font-mono text-[9.5px] uppercase leading-relaxed tracking-[0.12em] text-ink/40">
+                  + built-in dish photo library
+                </span>
+              </div>
+            </div>
+          </Reveal>
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {MENU_TEMPLATES.map((tpl, idx) => {
+              const sample = [
+                { name: 'Truffle Smash Burger', price: 17.5, img: '/dishes/burger.jpg' },
+                { name: 'Miso Glazed Salmon', price: 24, img: '/dishes/salmon.jpg' },
+                { name: 'Yuzu Spritz', price: 11, img: '/dishes/spritz.jpg' },
+              ];
+              return (
+                <Reveal key={tpl.id} delay={idx * 60}>
+                  <article
+                    className="group relative overflow-hidden rounded-[1.8rem] p-2.5 shadow-[0_28px_60px_-32px_rgba(11,11,12,0.45)] ring-1 ring-ink/10 transition duration-500 hover:-translate-y-1.5 hover:shadow-[0_38px_70px_-30px_rgba(11,11,12,0.5)]"
+                    style={{ background: tpl.bg, color: tpl.ink }}
+                  >
+                    <div
+                      className="sheen relative overflow-hidden rounded-[1.35rem] px-4 pb-5 pt-4"
+                      style={{ background: `linear-gradient(150deg, ${tpl.hero[0]}, ${tpl.hero[1]})` }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className="rounded-full px-2.5 py-1 font-mono text-[8.5px] uppercase tracking-[0.14em]"
+                          style={{ background: tpl.accent, color: tpl.accentInk }}
+                        >
+                          Table 12
+                        </span>
+                        <span className="font-mono text-[8.5px] uppercase tracking-[0.14em] text-white/50">
+                          Digital menu
+                        </span>
+                      </div>
+                      <h3 className="mt-5 text-[1.7rem] font-bold leading-[0.95] tracking-[-0.04em] text-white">
+                        {tpl.name.split(' ')[0]}
+                        <span className="serif-italic font-normal" style={{ color: tpl.accent }}>
+                          .
+                        </span>
+                      </h3>
+                      <p className="mt-1 max-w-[210px] text-[11px] leading-snug text-white/55">
+                        {tpl.tagline}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2 px-1 pb-1 pt-3">
+                      {sample.map(it => (
+                        <div
+                          key={it.name}
+                          className="flex items-center gap-2.5 rounded-[1.05rem] p-2"
+                          style={{
+                            background: tpl.card,
+                            border: `1px solid color-mix(in srgb, ${tpl.ink} 9%, transparent)`,
+                          }}
+                        >
+                          <img src={it.img} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[11px] font-bold leading-tight">{it.name}</p>
+                            <p className="mt-0.5 text-[9px] opacity-50">Chef&apos;s pick · fresh daily</p>
+                          </div>
+                          <span className="shrink-0 text-[11px] font-bold" dir="ltr">
+                            ${it.price.toFixed(2)}
+                          </span>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between px-1.5 pt-1.5">
+                        <div className="flex gap-1">
+                          {tpl.swatches.map(c => (
+                            <span
+                              key={c}
+                              className="h-3 w-3 rounded-full ring-1 ring-black/10"
+                              style={{ background: c }}
+                            />
+                          ))}
+                        </div>
+                        <span
+                          className="rounded-full px-3 py-1.5 text-[10px] font-bold"
+                          style={{ background: tpl.accent, color: tpl.accentInk }}
+                        >
+                          View order →
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                </Reveal>
+              );
+            })}
+          </div>
+
+          <Reveal delay={120}>
+            <div className="mt-8 grid gap-3 sm:grid-cols-2">
+              <div className="card flex items-start gap-3 rounded-[1.6rem] p-4 sm:p-5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ink text-lime">
+                  <FileText className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-[14.5px] font-bold tracking-tight">PDF menu? Drop it in.</h3>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink/50">
+                    Upload a printed PDF or paste text. The parser pulls out categories, dishes,
+                    descriptions and prices on your device, shows a live preview, and imports only
+                    what you approve.
+                  </p>
+                </div>
+              </div>
+              <div className="card flex items-start gap-3 rounded-[1.6rem] p-4 sm:p-5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet text-white">
+                  <Upload className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-[14.5px] font-bold tracking-tight">Dish photos that sell.</h3>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink/50">
+                    Upload a dish photo straight from your phone, paste a URL, or pick from the
+                    bundled photo library. Photos appear in cards, dish sheets, the cart and starter
+                    menus.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Reveal>
         </div>
       </section>
 

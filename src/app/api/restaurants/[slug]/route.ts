@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { canManageRestaurant, forbidden } from '@/lib/ownership';
+import { isTemplateId } from '@/lib/templates';
 
-const PUBLIC_COLUMNS = `id, name, slug, description, address, city, state, zip, phone, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, created_at, updated_at`;
+const PUBLIC_COLUMNS = `id, name, slug, description, address, city, state, zip, phone, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
 const CURRENCY_CODES = ['USD','EUR','GBP','CAD','AUD','INR','AED','SAR','QAR','PKR','BDT','JPY','CNY','KRW','SGD','MYR','IDR','TRY','BRL','MXN','NGN','ZAR','KES','EGP','CHF','SEK','NZD'];
 const LANG_CODES = ['en','es','fr','de','it','pt','ar','zh','ja','hi','tr','nl'];
 
@@ -72,7 +73,7 @@ export async function PATCH(
           if (!/^https?:\/\//i.test(url) && !url.startsWith('/')) {
             return NextResponse.json({ error: 'Image URL must start with http://, https:// or /' }, { status: 400 });
           }
-          value = url.slice(0, 500);
+          value = url.slice(0, 800);
         }
         if (key !== 'name' && value === '') value = null;
         fields.push(`${key} = ?`);
@@ -97,6 +98,14 @@ export async function PATCH(
     if (body.accepting_orders !== undefined) {
       fields.push('accepting_orders = ?');
       values.push(body.accepting_orders ? 1 : 0);
+    }
+
+    if (body.template !== undefined) {
+      if (!isTemplateId(body.template)) {
+        return NextResponse.json({ error: 'Unknown menu design template' }, { status: 400 });
+      }
+      fields.push('template = ?');
+      values.push(body.template);
     }
 
     if (fields.length === 0) {

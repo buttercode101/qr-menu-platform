@@ -58,7 +58,7 @@ export async function POST(
       if (!/^https?:\/\//i.test(url) && !url.startsWith('/')) {
         return NextResponse.json({ error: 'Photo URL must start with http://, https:// or /' }, { status: 400 });
       }
-      photoUrl = url.slice(0, 500);
+      photoUrl = url.slice(0, 800);
     }
     const cleanTranslations = sanitizeTranslations(translations);
 

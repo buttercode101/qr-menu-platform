@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { rateLimit } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   await syncDatabase();
+  const limited = rateLimit(request, 'reviews', 12, 60_000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: 'Too many requests — please wait a moment and try again.' },
+      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } }
+    );
+  }
   try {
     const body = await request.json().catch(() => ({}));
     const { restaurant_id, rating, comment, user_email } = body;

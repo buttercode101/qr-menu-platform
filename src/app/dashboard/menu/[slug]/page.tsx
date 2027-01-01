@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
 import { formatMoney, currencySymbol } from '@/lib/format';
 import { parseMenuText, SAMPLE_MENU_TEXT } from '@/lib/menu-import';
+import { extractTextFromPdf, extractTextFromPlainFile } from '@/lib/pdf-import';
+import { DISH_PHOTOS, STARTER_MENUS, type StarterMenu } from '@/lib/templates';
 import {
   Plus,
   Trash2,
@@ -21,6 +23,10 @@ import {
   Copy,
   FileText,
   X,
+  Upload,
+  Image as ImageIcon,
+  LayoutTemplate,
+  Loader2,
 } from 'lucide-react';
 
 interface Category {
@@ -130,10 +136,23 @@ export default function MenuEditorPage() {
   });
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Bulk paste import
+  // Bulk paste / PDF import
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importBusy, setImportBusy] = useState(false);
+  const [importExtracting, setImportExtracting] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
+  const [importFileError, setImportFileError] = useState<string | null>(null);
+  const [importFileName, setImportFileName] = useState<string | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Built-in starter menus
+  const [starterOpen, setStarterOpen] = useState(false);
+  const [starterBusyId, setStarterBusyId] = useState<string | null>(null);
+
+  // Dish photo upload state
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   // New category form
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -196,10 +215,11 @@ export default function MenuEditorPage() {
 
   // Lock body scroll + close modals with Escape
   useEffect(() => {
-    if (!editingItem && !importOpen) return;
+    if (!editingItem && !importOpen && !starterOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (editingItem) setEditingItem(null);
+      else if (starterOpen) setStarterOpen(false);
       else setImportOpen(false);
     };
     const prev = document.body.style.overflow;
@@ -209,7 +229,7 @@ export default function MenuEditorPage() {
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [editingItem, importOpen]);
+  }, [editingItem, importOpen, starterOpen]);
 
   function openEdit(item: MenuItem) {
     setEditingItem(item);
@@ -343,6 +363,132 @@ export default function MenuEditorPage() {
     }
   }
 
+  async function refreshMenuContent(selectCategoryId?: string) {
+    if (!menuId) return;
+    const [catRes, itemsRes] = await Promise.all([
+      fetch(`/api/restaurants/${slug}/menu/${menuId}/categories`),
+      fetch(`/api/restaurants/${slug}/menu/${menuId}/items`),
+    ]);
+    const catData = await catRes.json().catch(() => ({}));
+    const itemsData = await itemsRes.json().catch(() => ({}));
+    const cats: Category[] = catData.categories || [];
+    setCategories(cats);
+    setItems(normalizeMenuItems(itemsData.items || []));
+    if (selectCategoryId) setActiveCategory(selectCategoryId);
+    else if (cats.length && !cats.some(c => c.id === activeCategory)) setActiveCategory(cats[0].id);
+  }
+
+  async function handleImportFile(file: File | null | undefined) {
+    if (!file || importExtracting) return;
+    setImportFileError(null);
+    setImportFileName(file.name);
+    const name = file.name.toLowerCase();
+    const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
+    const isText = file.type.startsWith('text/') || /\.(txt|csv|md|markdown)$/.test(name);
+    if (!isPdf && !isText) {
+      setImportFileError('Upload a PDF, TXT or CSV menu — or paste the text below.');
+      setImportFileName(null);
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setImportFileError('That file is larger than 12 MB. Try a smaller PDF or paste the text.');
+      setImportFileName(null);
+      return;
+    }
+    setImportExtracting(true);
+    setImportProgress(isPdf ? 'Opening PDF…' : 'Reading file…');
+    try {
+      let text = '';
+      if (isPdf) {
+        const result = await extractTextFromPdf(file, (page, total) => {
+          setImportProgress(`Reading page ${page} of ${total}…`);
+        });
+        text = result.text;
+      } else {
+        text = await extractTextFromPlainFile(file);
+      }
+      if (text.trim().length < 8) {
+        setImportFileError(
+          'No selectable text found — this looks like a scanned or image-only PDF. Paste the menu text instead, or try a text-based PDF.'
+        );
+        return;
+      }
+      setImportText(text);
+      const parsed = parseMenuText(text);
+      if (parsed.itemCount > 0) {
+        showSuccess(`Read ${file.name} — ${parsed.itemCount} dish${parsed.itemCount === 1 ? '' : 'es'} found.`);
+      } else {
+        setImportFileError('We read the file, but couldn’t spot priced dishes. Check the text below and tweak the lines.');
+      }
+    } catch (err) {
+      setImportFileError(err instanceof Error ? err.message : 'Could not read that file. Try pasting the menu text.');
+    } finally {
+      setImportExtracting(false);
+      setImportProgress('');
+      if (pdfInputRef.current) pdfInputRef.current.value = '';
+    }
+  }
+
+  async function handlePhotoUpload(file: File | null | undefined) {
+    if (!file || uploadingPhoto) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      showError('Choose a JPG, PNG or WebP image.');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      showError('Images must be 4 MB or smaller.');
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('slug', slug);
+      const res = await fetch('/api/uploads', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showError(data.error || 'Upload failed. Try another image or paste a URL.');
+        return;
+      }
+      if (data.url) {
+        setEditForm(f => ({ ...f, photo_url: data.url }));
+        showSuccess('Photo uploaded.');
+      }
+    } catch {
+      showError('Network error — photo not uploaded.');
+    } finally {
+      setUploadingPhoto(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  }
+
+  async function applyStarter(starter: StarterMenu) {
+    if (!menuId || starterBusyId) return;
+    setStarterBusyId(starter.id);
+    try {
+      const res = await fetch(`/api/menus/${menuId}/items/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categories: starter.categories }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showError(data.error || 'Could not add that starter menu.');
+        return;
+      }
+      await refreshMenuContent(data.categories?.[0]?.id);
+      setStarterOpen(false);
+      setActiveCategory(data.categories?.[0]?.id || activeCategory);
+      showSuccess(
+        `${starter.name} added — ${data.items_created} dish${data.items_created === 1 ? '' : 'es'} with photos. Tweak prices and names anytime.`
+      );
+    } catch {
+      showError('Network error — starter menu not added.');
+    } finally {
+      setStarterBusyId(null);
+    }
+  }
+
   async function runImport() {
     if (!menuId || importBusy || parsedImport.itemCount === 0) return;
     setImportBusy(true);
@@ -357,17 +503,11 @@ export default function MenuEditorPage() {
         showError(data.error || 'Could not import that menu.');
         return;
       }
-      const [catRes, itemsRes] = await Promise.all([
-        fetch(`/api/restaurants/${slug}/menu/${menuId}/categories`),
-        fetch(`/api/restaurants/${slug}/menu/${menuId}/items`),
-      ]);
-      const catData = await catRes.json().catch(() => ({}));
-      const itemsData = await itemsRes.json().catch(() => ({}));
-      setCategories(catData.categories || []);
-      setItems(normalizeMenuItems(itemsData.items || []));
-      if (data.categories?.[0]?.id) setActiveCategory(data.categories[0].id);
+      await refreshMenuContent(data.categories?.[0]?.id);
       setImportOpen(false);
       setImportText('');
+      setImportFileError(null);
+      setImportFileName(null);
       showSuccess(
         `${data.items_created} dish${data.items_created === 1 ? '' : 'es'} imported across ${data.categories_created} categor${data.categories_created === 1 ? 'y' : 'ies'}.`
       );
@@ -572,8 +712,15 @@ export default function MenuEditorPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setImportOpen(true)} className="btn-outline btn-sm">
-              <FileText className="h-3.5 w-3.5" /> Import menu
+            <button
+              onClick={() => setStarterOpen(true)}
+              className="btn-outline btn-sm"
+              aria-haspopup="dialog"
+            >
+              <LayoutTemplate className="h-3.5 w-3.5" /> Starter menus
+            </button>
+            <button onClick={() => setImportOpen(true)} className="btn-outline btn-sm" aria-haspopup="dialog">
+              <FileText className="h-3.5 w-3.5" /> Import PDF / text
             </button>
             <Link href={`/m/${slug}`} target="_blank" className="btn-outline btn-sm">
               <ExternalLink className="h-3.5 w-3.5" /> View live menu
@@ -974,12 +1121,20 @@ export default function MenuEditorPage() {
                   <div className="mt-3 space-y-2">
                     {(previewCategory ? items.filter(i => i.category_id === previewCategory.id) : []).map(item => (
                       <div key={item.id} className="flex items-center gap-2 rounded-2xl bg-white/80 p-2 shadow-[0_1px_0_rgba(11,11,12,0.04)]">
-                        <span
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                          style={{ background: TILE_GRADIENTS[hashString(item.name) % TILE_GRADIENTS.length] }}
-                        >
-                          <span className="font-serif text-lg italic leading-none text-white/95">{dishInitial(item.name)}</span>
-                        </span>
+                        {item.photo_url ? (
+                          <img
+                            src={item.photo_url}
+                            alt=""
+                            className="h-9 w-9 shrink-0 rounded-xl object-cover"
+                          />
+                        ) : (
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                            style={{ background: TILE_GRADIENTS[hashString(item.name) % TILE_GRADIENTS.length] }}
+                          >
+                            <span className="font-serif text-lg italic leading-none text-white/95">{dishInitial(item.name)}</span>
+                          </span>
+                        )}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-bold leading-tight">{item.name}</p>
                           {item.description && <p className="truncate text-[9px] text-ink/45">{item.description}</p>}
@@ -1022,7 +1177,7 @@ export default function MenuEditorPage() {
             role="dialog"
             aria-modal="true"
             aria-label={`Edit ${editingItem.name}`}
-            className="card animate-sheet-up relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
+            className="card modal-surface animate-sheet-up relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -1119,20 +1274,107 @@ export default function MenuEditorPage() {
               </div>
             </div>
 
-            <div className="mt-3.5">
-              <label htmlFor="edit-photo" className="label">
-                Photo URL{' '}
-                <span className="normal-case tracking-normal text-ink/35">(optional)</span>
-              </label>
-              <input
-                id="edit-photo"
-                type="url"
-                inputMode="url"
-                value={editForm.photo_url}
-                onChange={e => setEditForm(f => ({ ...f, photo_url: e.target.value }))}
-                placeholder="https://…"
-                className="input-field"
-              />
+            <div className="mt-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="label !mb-0">
+                  Dish photo <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                </span>
+                {editForm.photo_url && (
+                  <button
+                    type="button"
+                    onClick={() => setEditForm(f => ({ ...f, photo_url: '' }))}
+                    className="text-[11.5px] font-semibold text-ink/45 underline decoration-ink/20 underline-offset-2 transition hover:text-coral"
+                  >
+                    Remove photo
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-[1.4rem] border border-ink/[0.08] bg-white/55 p-3">
+                <div className="flex items-center gap-3">
+                  {editForm.photo_url ? (
+                    <img
+                      src={editForm.photo_url}
+                      alt="Dish preview"
+                      className="h-16 w-16 shrink-0 rounded-2xl object-cover shadow-sm"
+                    />
+                  ) : (
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-ink/[0.06] text-ink/35">
+                      <ImageIcon className="h-6 w-6" />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] font-bold leading-tight">Upload or pick a photo</p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-ink/45">
+                      JPG, PNG or WebP up to 4 MB — or use a dish from the library below.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={uploadingPhoto}
+                      className="btn-outline btn-sm mt-2 !min-h-10 disabled:opacity-50"
+                    >
+                      {uploadingPhoto ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      {uploadingPhoto ? 'Uploading…' : 'Upload image'}
+                    </button>
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={e => handlePhotoUpload(e.target.files?.[0])}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3 border-t border-ink/[0.06] pt-3">
+                  <p className="label !mb-2">Photo library</p>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {DISH_PHOTOS.map(photo => {
+                      const active = editForm.photo_url === photo.url;
+                      return (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          onClick={() => setEditForm(f => ({ ...f, photo_url: photo.url }))}
+                          aria-label={`Use ${photo.label} photo`}
+                          aria-pressed={active}
+                          title={photo.label}
+                          className={`relative aspect-square overflow-hidden rounded-xl transition active:scale-95 ${
+                            active ? 'ring-2 ring-ink ring-offset-1' : 'hover:opacity-85'
+                          }`}
+                        >
+                          <img src={photo.url} alt="" className="h-full w-full object-cover" />
+                          {active && (
+                            <span className="absolute end-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-ink text-lime">
+                              <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-3 border-t border-ink/[0.06] pt-3">
+                  <label htmlFor="edit-photo" className="label !mb-1.5">
+                    Or paste an image URL
+                  </label>
+                  <input
+                    id="edit-photo"
+                    type="url"
+                    inputMode="url"
+                    value={editForm.photo_url}
+                    onChange={e => setEditForm(f => ({ ...f, photo_url: e.target.value }))}
+                    placeholder="https://…"
+                    className="input-field"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-2.5">
@@ -1183,6 +1425,115 @@ export default function MenuEditorPage() {
         </div>
       )}
 
+      {/* Starter menus modal */}
+      {starterOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/55 backdrop-blur-sm sm:items-center sm:p-4">
+          <div
+            className="absolute inset-0"
+            onClick={() => setStarterOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Starter menus"
+            className="card modal-surface animate-sheet-up relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  Built-in templates
+                </p>
+                <h2 className="mt-1 text-2xl font-bold tracking-[-0.03em]">
+                  Start from a <span className="serif-italic font-normal">great menu.</span>
+                </h2>
+              </div>
+              <button
+                onClick={() => setStarterOpen(false)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-paper"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-ink/50">
+              Add a chef-tested menu skeleton with categories, descriptions, allergens and dish
+              photos. Everything is copied into your menu and stays fully editable.
+            </p>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {STARTER_MENUS.map(starter => {
+                const dishCount = starter.categories.reduce((n, c) => n + c.items.length, 0);
+                const busy = starterBusyId === starter.id;
+                return (
+                  <article
+                    key={starter.id}
+                    className="group flex flex-col overflow-hidden rounded-[1.5rem] border border-ink/[0.08] bg-white/60 shadow-[0_12px_34px_-24px_rgba(11,11,12,0.35)]"
+                  >
+                    <div className="relative h-28 overflow-hidden bg-ink/10">
+                      <img
+                        src={starter.cover}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/10 to-transparent" />
+                      <span className="absolute bottom-2.5 start-3 rounded-full bg-white/85 px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink/70 backdrop-blur">
+                        {starter.cuisine}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-col p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-[15px] font-bold tracking-[-0.01em]">{starter.name}</h3>
+                        <span className="chip chip-glass chip-mono shrink-0 !text-[9.5px]">
+                          {dishCount} dishes
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[12px] leading-snug text-ink/50">{starter.description}</p>
+                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink/[0.06] pt-3">
+                        <div className="flex -space-x-1.5">
+                          {starter.categories
+                            .flatMap(c => c.items)
+                            .filter(i => i.photo_url)
+                            .slice(0, 4)
+                            .map((it, i) => (
+                              <img
+                                key={`${it.name}-${i}`}
+                                src={it.photo_url}
+                                alt=""
+                                className="h-7 w-7 rounded-full object-cover ring-2 ring-white"
+                              />
+                            ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => applyStarter(starter)}
+                          disabled={!!starterBusyId}
+                          className="btn-primary btn-sm !min-h-10 disabled:opacity-50"
+                        >
+                          {busy ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Adding…
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-3.5 w-3.5" /> Add to menu
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="mt-4 text-center text-[11px] text-ink/40">
+              Adding a starter menu appends to your existing menu — nothing is overwritten.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Bulk import modal */}
       {importOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/55 backdrop-blur-sm sm:items-center sm:p-4">
@@ -1195,7 +1546,7 @@ export default function MenuEditorPage() {
             role="dialog"
             aria-modal="true"
             aria-label="Import menu from text"
-            className="card animate-sheet-up relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
+            className="card modal-surface animate-sheet-up relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -1216,15 +1567,84 @@ export default function MenuEditorPage() {
             </div>
 
             <p className="mt-2 text-[13px] leading-relaxed text-ink/50">
-              Copy your menu from a doc, website, or notes app and paste it below. Category
-              headings on their own line, dishes with a price at the end, and descriptions on the
-              next line.
+              Upload your printed menu as a PDF — or drop in text copied from a doc, website or
+              notes app. We&apos;ll pull out categories, dishes, descriptions and prices, then you
+              review before importing.
             </p>
+
+            <div
+              className={`mt-4 rounded-[1.4rem] border-2 border-dashed p-4 text-center transition ${
+                importExtracting
+                  ? 'border-ink/30 bg-white/70'
+                  : 'border-ink/15 bg-white/45 hover:border-ink/35 hover:bg-white/70'
+              }`}
+              onDragOver={e => {
+                e.preventDefault();
+              }}
+              onDrop={e => {
+                e.preventDefault();
+                const file = e.dataTransfer.files?.[0];
+                if (file) handleImportFile(file);
+              }}
+            >
+              <input
+                ref={pdfInputRef}
+                id="import-file"
+                type="file"
+                accept=".pdf,.txt,.csv,.md,application/pdf,text/plain,text/csv"
+                className="sr-only"
+                onChange={e => handleImportFile(e.target.files?.[0])}
+              />
+              {importExtracting ? (
+                <div className="flex flex-col items-center gap-2 py-1">
+                  <Loader2 className="h-6 w-6 animate-spin text-ink/60" />
+                  <p className="text-[13px] font-semibold">
+                    {importProgress || 'Reading your menu…'}
+                  </p>
+                  <p className="text-[11.5px] text-ink/45">This happens on your device — nothing is uploaded.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-ink text-lime">
+                    <Upload className="h-5 w-5" />
+                  </div>
+                  <p className="mt-2.5 text-[13px] font-semibold">
+                    {importFileName ? (
+                      <>
+                        Loaded <span className="text-ink/60">{importFileName}</span>
+                      </>
+                    ) : (
+                      'Upload a PDF, TXT or CSV menu'
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-ink/45">Drag &amp; drop, or choose a file (max 12 MB)</p>
+                  <label
+                    htmlFor="import-file"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') pdfInputRef.current?.click();
+                    }}
+                    className="btn-outline btn-sm mt-3 cursor-pointer !min-h-10"
+                  >
+                    <FileText className="h-3.5 w-3.5" /> Choose file
+                  </label>
+                </>
+              )}
+              {importFileError && (
+                <p className="mx-auto mt-3 max-w-sm rounded-xl bg-coral-soft px-3 py-2 text-[11.5px] font-medium leading-snug text-[#8f2d17]">
+                  {importFileError}
+                </p>
+              )}
+              <p className="mt-3 text-[10.5px] leading-snug text-ink/35">
+                Text-based PDFs work best. Scanned photos of menus can&apos;t be read — paste the text instead.
+              </p>
+            </div>
 
             <div className="mt-4">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label htmlFor="import-text" className="label !mb-0">
-                  Your menu text
+                  Your menu text <span className="normal-case tracking-normal text-ink/35">— editable</span>
                 </label>
                 <button
                   type="button"

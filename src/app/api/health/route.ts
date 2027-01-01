@@ -18,7 +18,7 @@ export async function GET() {
   }
 
   const diagnostics: Record<string, unknown> = {
-    ok: true,
+    ok: !dbError,
     vercel: !!process.env.VERCEL,
     region: process.env.VERCEL_REGION || null,
     hasOidc: !!process.env.VERCEL_OIDC_TOKEN,
@@ -41,5 +41,5 @@ export async function GET() {
     diagnostics.blobListError = String((err as Error).message || err).slice(0, 200);
   }
 
-  return NextResponse.json(diagnostics);
+  return NextResponse.json(diagnostics, { status: dbError ? 503 : 200 });
 }

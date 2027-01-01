@@ -85,6 +85,7 @@ interface Restaurant {
   primary_language?: string | null;
   google_review_url?: string | null;
   accepting_orders?: number | null;
+  template?: string | null;
 }
 
 interface CartLine {
@@ -1031,7 +1032,12 @@ export default function MenuPage() {
     tracked?.order_number !== undefined ? tracked.order_number : trackingNumber;
 
   return (
-    <div dir={rtl ? 'rtl' : 'ltr'} lang={lang} className="min-h-screen bg-paper text-ink">
+    <div
+      dir={rtl ? 'rtl' : 'ltr'}
+      lang={lang}
+      className="menu-template min-h-screen bg-paper text-ink"
+      data-template={restaurant.template || 'glass'}
+    >
       {/* Sticky glass header */}
       <header className="sticky top-0 z-30 border-b border-ink/[0.06] bg-paper/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-2 px-4">

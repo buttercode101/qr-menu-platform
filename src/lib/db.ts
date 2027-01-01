@@ -318,6 +318,11 @@ function initDb(db: Database.Database) {
   } catch {
     // column already exists
   }
+  try {
+    db.exec(`ALTER TABLE restaurants ADD COLUMN template TEXT DEFAULT 'glass'`);
+  } catch {
+    // column already exists
+  }
 
   // Indexes for the queries that run on every request
   db.exec(`

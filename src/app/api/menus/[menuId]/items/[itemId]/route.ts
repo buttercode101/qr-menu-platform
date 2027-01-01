@@ -98,7 +98,7 @@ export async function PATCH(
           return NextResponse.json({ error: 'Photo URL must start with http://, https:// or /' }, { status: 400 });
         }
         fields.push('photo_url = ?');
-        values.push(url.slice(0, 500));
+        values.push(url.slice(0, 800));
       }
     }
     if (body.translations !== undefined) {

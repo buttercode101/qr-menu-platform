@@ -14,6 +14,10 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - **Basic analytics**: menu views, scans, orders
 - **Print-ready posters**: table tents, posters and Google-review QR sheets, two-per-page
 - **Guest recovery link**: one private link restores every menu on any device — no account needed
+- **Six art-directed menu designs**: Liquid Glass, Bistro Paper, Midnight Supper, Riviera, Sakura and Gallery Mono — one-tap theme switching restyles the whole public menu
+- **PDF menu import**: upload a printed PDF (or TXT/CSV) and extract categories, dishes, descriptions and prices on-device
+- **Starter menu templates**: Café, Pizzeria, Bistro and Sushi/Izakaya skeletons with dish photos, added in one tap
+- **Dish photo studio**: upload dish photos from your phone or choose from a built-in library of editorial food photos
 
 ### Restaurant Owner
 - **No signup, no credit card, no forced account** — create a restaurant in seconds
@@ -21,8 +25,11 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - Optional signup / login syncs menus across devices and claims any guest restaurants
 - Dashboard with overview, orders, menus, QR codes tabs
 - Onboarding flow to create restaurant profile
-- Menu editor: categories + items with prices, allergens, dietary tags, photo URLs, featured toggles, translations
-- Bulk "paste-to-import" menu importer — copy from a doc/website and watch categories and dishes appear
+- Menu editor: categories + items with prices, allergens, dietary tags, dish photos, featured toggles, translations
+- **PDF / text menu import**: drag-and-drop a PDF (read client-side with pdf.js — files never leave the browser), TXT or CSV, or paste from a doc/website; live preview before importing
+- **Built-in starter menus**: four cuisine skeletons (Neighborhood Café, Wood-Fired Pizzeria, Modern Bistro, Sushi & Izakaya) with real dish photos, allergens and descriptions — appended non-destructively and fully editable
+- **Dish photo studio**: upload JPG/PNG/WebP (validated by file signature, 4 MB max, stored on Vercel Blob in production) or pick from an 8-photo bundled library; photos appear in cards, dish sheets, cart and imports
+- **Theme picker**: six menu design templates in Settings with live preview links
 - Order management with status updates (Pending → Preparing → Completed) and live polling alerts with chimes
 - **Table-side service feed**: "Call waiter" and "Request bill" requests from guests appear at the top of the kitchen feed with a chime and one-tap Done
 - **Printable kitchen tickets**: a crisp 80mm ticket for any order (items, notes, table, total) straight from the order card
@@ -37,6 +44,7 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - Language switcher with RTL support; dish translations fall back to primary language
 - Dietary AND allergen filters; search; sticky category bar
 - Item cards with photos, featured badges, localized names/descriptions, formatted prices
+- Six art-directed menu themes applied live from the owner's Settings (dark Midnight theme, warm Bistro, coastal Riviera, blush Sakura, stark Mono, signature Liquid Glass)
 - **Dish detail sheet**: tap any dish for photos, full description, dietary/allergen details, quantity stepper and a note for the kitchen
 - **Table service**: one-tap "Call waiter" and "Request bill" with table/room memory
 - **Smart upsell**: "Goes well with" quick-add suggestions inside the cart
@@ -57,6 +65,9 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - **Auth**: Custom session tokens (cookie-based, hashed passwords via SHA-256 salt) + cookie-scoped guest mode
 - **QR**: qrcode library generating PNG data URLs (server- and client-side)
 - **Sound**: WebAudio order chime, no asset files
+- **PDF parsing**: `pdfjs-dist` running entirely in the browser (worker served from `/pdf.worker.min.mjs`)
+- **Uploads**: Vercel Blob in production (OIDC or `BLOB_READ_WRITE_TOKEN`), local filesystem fallback for development
+- **Hardening**: security headers (`nosniff`, frame, referrer, permissions policy), per-IP rate limits on public write endpoints, magic-byte upload validation, ownership checks on every mutation
 - **Deployment**: Vercel (production) / local dev server
 
 ## Design System
@@ -100,16 +111,21 @@ src/
 │   ├── page.tsx          # Landing page (design showcase + live demo QR)
 │   └── recover/          # Guest-mode recovery key entry
 ├── components/           # Logo, Reveal, AppHeader, AuthShell, ToastHost
-└── lib/
-    ├── db.ts             # SQLite schema, CRUD helpers, Blob snapshot persistence
-    ├── auth.ts           # Password hashing + session tokens
-    ├── ownership.ts      # Owner/guest authorization helpers shared by API routes
-    ├── toast.ts          # Toast store
-    ├── format.ts         # currency formatting, list parsing, time-ago
-    ├── i18n.ts           # 12-language dictionary + itemText / translator
-    ├── menu-import.ts    # paste-a-menu text parser
-    ├── sound.ts          # WebAudio order chime
-    └── translations.ts   # per-dish translation sanitization
+├── lib/
+│   ├── db.ts             # SQLite schema, CRUD helpers, Blob snapshot persistence
+│   ├── auth.ts           # Password hashing + session tokens
+│   ├── ownership.ts      # Owner/guest authorization helpers shared by API routes
+│   ├── templates.ts      # 6 menu design themes, 4 starter menus, dish photo library
+│   ├── pdf-import.ts     # client-side PDF/file text extraction with layout-aware lines
+│   ├── rate-limit.ts     # fixed-window per-IP limits for public write APIs
+│   ├── toast.ts          # Toast store
+│   ├── format.ts         # currency formatting, list parsing, time-ago
+│   ├── i18n.ts           # 12-language dictionary + itemText / translator
+│   ├── menu-import.ts    # paste-a-menu text parser
+│   ├── sound.ts          # WebAudio order chime
+│   └── translations.ts   # per-dish translation sanitization
+├── scripts/
+│   └── copy-pdf-worker.mjs # postinstall copy of pdf.js worker into /public
 └── proxy.ts              # Request middleware (no forced-auth redirects)
 ```
 
@@ -150,7 +166,9 @@ Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_
 | POST | /api/menus/[menuId]/items | Create item (owner only) |
 | PATCH | /api/menus/[menuId]/items/[itemId] | Edit item, toggle availability, feature, allergens, dietary tags (owner only) |
 | DELETE | /api/menus/[menuId]/items/[itemId] | Remove item from the menu (owner only; order history is preserved) |
-| POST | /api/menus/[menuId]/items/import | Bulk create categories + items from pasted menu text |
+| POST | /api/menus/[menuId]/items/import | Bulk create categories + items (pasted text, PDF-extracted text, or starter menu payloads with photo URLs) |
+| POST | /api/uploads | Upload a dish/cover image (owner only; JPG/PNG/WebP, magic-byte checked, 4 MB max; returns a public URL) |
+| GET | /api/uploads?file=… | Serve locally uploaded images in development (production uses Vercel Blob URLs) |
 | POST | /api/orders | Place an order — prices are resolved server-side; unavailable/foreign items rejected; 409 when ordering paused |
 | GET | /api/orders/[restaurantSlug] | List orders with line items (owner only) |
 | PATCH | /api/orders/[restaurantSlug] | Update order status (owner only) |
@@ -179,8 +197,8 @@ vercel login
 vercel --prod
 ```
 
-Set `NODE_ENV=production`. Locally SQLite writes to `dev.db` in the project root; on Vercel it writes to `/tmp/qr-menu.db` and persists snapshots through the connected Vercel Blob store.
+Set `NODE_ENV=production`. Locally SQLite writes to `dev.db` in the project root; on Vercel it writes to `/tmp/qr-menu.db` and persists snapshots through the connected Vercel Blob store. Uploaded dish photos use the same Blob store (`public` access); locally they are written to `public/uploads/` (gitignored) and served through `/api/uploads`. `npm install` runs `postinstall` to copy the pdf.js worker into `public/pdf.worker.min.mjs`.
 
 ## Competitive Edge
 
-Free forever core tier (no credit card), unlimited menu items, six QR modes included free, 12 languages with RTL, allergen/dietary filters, paste-to-import, print-ready posters with Google-review QR, live order chimes and insights, and a private guest recovery link — none of it behind a paywall.
+Free forever core tier (no credit card), unlimited menu items, six QR modes included free, 12 languages with RTL, allergen/dietary filters, PDF menu import, four starter menu templates, six art-directed menu designs, a dish photo studio with uploads and a bundled photo library, print-ready posters with Google-review QR, live order chimes and insights, and a private guest recovery link — none of it behind a paywall.
