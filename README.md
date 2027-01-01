@@ -66,7 +66,7 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - **QR**: qrcode library generating PNG data URLs (server- and client-side)
 - **Sound**: WebAudio order chime, no asset files
 - **PDF parsing**: `pdfjs-dist` running entirely in the browser (worker served from `/pdf.worker.min.mjs`)
-- **Uploads**: Vercel Blob in production (OIDC or `BLOB_READ_WRITE_TOKEN`), local filesystem fallback for development
+- **Uploads**: Vercel Blob in production (OIDC or `BLOB_READ_WRITE_TOKEN`, served through `/api/uploads`), local filesystem fallback for development
 - **Hardening**: security headers (`nosniff`, frame, referrer, permissions policy), per-IP rate limits on public write endpoints, magic-byte upload validation, ownership checks on every mutation
 - **Deployment**: Vercel (production) / local dev server
 
@@ -167,8 +167,8 @@ Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_
 | PATCH | /api/menus/[menuId]/items/[itemId] | Edit item, toggle availability, feature, allergens, dietary tags (owner only) |
 | DELETE | /api/menus/[menuId]/items/[itemId] | Remove item from the menu (owner only; order history is preserved) |
 | POST | /api/menus/[menuId]/items/import | Bulk create categories + items (pasted text, PDF-extracted text, or starter menu payloads with photo URLs) |
-| POST | /api/uploads | Upload a dish/cover image (owner only; JPG/PNG/WebP, magic-byte checked, 4 MB max; returns a public URL) |
-| GET | /api/uploads?file=… | Serve locally uploaded images in development (production uses Vercel Blob URLs) |
+| POST | /api/uploads | Upload a dish/cover image (owner only; JPG/PNG/WebP, magic-byte checked, 4 MB max; returns a same-origin image URL) |
+| GET | /api/uploads?file=… | Serve uploaded images: local files in development, or privately stored Vercel Blob objects in production (immutable cache headers) |
 | POST | /api/orders | Place an order — prices are resolved server-side; unavailable/foreign items rejected; 409 when ordering paused |
 | GET | /api/orders/[restaurantSlug] | List orders with line items (owner only) |
 | PATCH | /api/orders/[restaurantSlug] | Update order status (owner only) |
@@ -197,7 +197,7 @@ vercel login
 vercel --prod
 ```
 
-Set `NODE_ENV=production`. Locally SQLite writes to `dev.db` in the project root; on Vercel it writes to `/tmp/qr-menu.db` and persists snapshots through the connected Vercel Blob store. Uploaded dish photos use the same Blob store (`public` access); locally they are written to `public/uploads/` (gitignored) and served through `/api/uploads`. `npm install` runs `postinstall` to copy the pdf.js worker into `public/pdf.worker.min.mjs`.
+Set `NODE_ENV=production`. Locally SQLite writes to `dev.db` in the project root; on Vercel it writes to `/tmp/qr-menu.db` and persists snapshots through the connected Vercel Blob store. Uploaded dish photos use the same Blob store (private access), streamed back through `/api/uploads` with immutable cache headers; locally they are written to `public/uploads/` (gitignored) and served through the same route. `npm install` runs `postinstall` to copy the pdf.js worker into `public/pdf.worker.min.mjs`.
 
 ## Competitive Edge
 
