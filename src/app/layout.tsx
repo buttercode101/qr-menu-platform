@@ -26,7 +26,7 @@ const jetbrains = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "QRMenu — Free QR Code Menu & Online Ordering for Restaurants",
   description:
-    "The free QR code menu & online ordering platform for restaurants. Unlimited items, 6 QR modes, allergen labels, 70+ languages, and zero forced signup. Free forever.",
+    "The free QR code menu & online ordering platform for restaurants. Unlimited items, 6 QR modes, allergen labels, 12 languages with RTL, and zero forced signup. Free forever.",
   metadataBase: new URL("https://qr-menu-platform-beta.vercel.app"),
   openGraph: {
     title: "QRMenu — Your menu, but ridiculously good.",

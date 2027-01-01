@@ -2,6 +2,17 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import Logo, { LogoMark } from '@/components/Logo';
 import Reveal from '@/components/Reveal';
+import {
+  Clock,
+  ShieldCheck,
+  FileText,
+  Globe,
+  KeyRound,
+  Printer,
+  Volume2,
+  Star,
+  Settings,
+} from 'lucide-react';
 
 const APP_URL = 'https://qr-menu-platform-beta.vercel.app';
 
@@ -136,13 +147,25 @@ function ModeIconTile({ icon, glow, size = 56 }: { icon: string; glow: string; s
   );
 }
 
+const EXTRAS = [
+  { icon: Clock, title: 'Live order tracking', body: 'Guests watch their ticket move from received to in-the-kitchen to ready — and reorder in one tap.', accent: 'bg-lime text-ink' },
+  { icon: ShieldCheck, title: 'Allergen-aware filters', body: 'Guests hide dishes with nuts, dairy or gluten, and filter by vegan, vegetarian or gluten-free.', accent: 'bg-coral text-white' },
+  { icon: FileText, title: 'Paste-to-import menu', body: 'Copy a menu from a doc or website, paste it in, and watch categories and dishes appear.', accent: 'bg-violet text-white' },
+  { icon: Globe, title: '12 languages + RTL', body: 'The whole guest experience translates in one tap — including right-to-left Arabic and per-dish translations.', accent: 'bg-sky text-ink' },
+  { icon: KeyRound, title: 'Guest recovery link', body: 'No account needed — yet one private link restores every menu on any device or after clearing cookies.', accent: 'bg-lime text-ink' },
+  { icon: Printer, title: 'Print-ready posters', body: 'Table tents, posters and a Google-review QR laid out two-per-page — ready for the printer.', accent: 'bg-ink text-lime' },
+  { icon: Volume2, title: 'Live order chimes & insights', body: 'New tickets chime and pop up instantly, with revenue trends, top dishes and your busiest hour.', accent: 'bg-violet text-white' },
+  { icon: Star, title: 'Google review booster', body: 'One-tap review prompts live on your menu and appear the moment an order is completed.', accent: 'bg-amber-300 text-ink' },
+  { icon: Settings, title: 'Pause orders. Keep browsing.', body: 'Flip ordering off between services in one tap — guests can still browse your menu.', accent: 'bg-coral text-white' },
+];
+
 const MARQUEE_ITEMS = [
   'Unlimited menu items',
   'No signup',
   '6 QR modes',
   'Allergen labels',
   'Online ordering',
-  '70+ languages',
+  '12 languages · RTL ready',
   'Free forever',
   'No credit card',
 ];
@@ -231,7 +254,7 @@ export default async function Home() {
             <Reveal delay={160}>
               <p className="mt-7 max-w-lg text-[1.05rem] leading-relaxed text-ink/65 sm:text-lg">
                 The free QR code menu &amp; ordering platform for restaurants that refuse to look
-                mid. Unlimited dishes, six QR modes, allergen labels, 70+ languages —{' '}
+                mid. Unlimited dishes, six QR modes, allergen labels, 12 languages —{' '}
                 <span className="font-semibold text-ink">and not a single forced signup.</span>
               </p>
             </Reveal>
@@ -407,7 +430,7 @@ export default async function Home() {
           {[
             ['$0', 'forever. Not a trial.'],
             ['6', 'QR modes, every one free'],
-            ['70+', 'languages supported'],
+            ['12', 'languages · RTL ready'],
             ['0', 'accounts required'],
           ].map(([value, label], i) => (
             <Reveal key={label} delay={i * 70}>
@@ -510,8 +533,8 @@ export default async function Home() {
                     Keep every guest <span className="serif-italic font-normal">safe</span> and fed.
                   </h3>
                   <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink/55">
-                    Flag allergens and dietary preferences on every dish. They show up as clear,
-                    readable chips right on the menu.
+                    Flag allergens and dietary tags on every dish. Guests can filter the menu to
+                    avoid exactly what they can&apos;t eat.
                   </p>
                 </div>
                 <div className="mt-8 flex flex-wrap gap-2">
@@ -543,11 +566,11 @@ export default async function Home() {
                 <div className="relative">
                   <span className="chip chip-violet chip-mono">Multilingual</span>
                   <h3 className="mt-5 text-[1.6rem] font-bold leading-[1.05] tracking-[-0.03em]">
-                    Your menu, in <span className="serif-italic font-normal">70+</span> languages.
+                    Your menu, in <span className="serif-italic font-normal">12</span> languages.
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-ink/55">
-                    Tourists finally understand what they&apos;re ordering. Add translations without
-                    rebuilding your menu.
+                    One tap flips the whole experience — buttons, allergens and dish translations —
+                    including right-to-left Arabic.
                   </p>
                 </div>
                 <div className="relative mt-6 flex items-end gap-1.5">
@@ -619,6 +642,43 @@ export default async function Home() {
             </Reveal>
           </div>
         </div>
+      </section>
+
+      {/* ============ 2027 EXTRAS ============ */}
+      <section className="wrap pb-6 sm:pb-10">
+        <Reveal>
+          <div className="glass-dark sheen relative overflow-hidden rounded-[2.5rem] p-7 sm:p-10">
+            <div className="absolute inset-0 bg-dots-light opacity-25" />
+            <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-70 blur-2xl" style={{ background: 'radial-gradient(circle, #c9f24d44, transparent 70%)' }} />
+            <div className="absolute -bottom-28 -left-20 h-72 w-72 rounded-full opacity-60 blur-2xl" style={{ background: 'radial-gradient(circle, #6c5cff55, transparent 70%)' }} />
+            <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <span className="chip chip-lime chip-mono">2027 standard · all free</span>
+                <h2 className="mt-4 max-w-xl text-[clamp(2rem,4.2vw,3rem)] font-bold leading-[0.98] tracking-[-0.04em] text-white">
+                  The details others <span className="serif-italic font-normal text-lime">charge extra</span> for.
+                </h2>
+              </div>
+              <p className="max-w-sm text-[13.5px] leading-relaxed text-white/50">
+                Live tracking, allergen filters, paste-to-import, print posters, review boosters
+                and a recovery link — none of it behind a paywall.
+              </p>
+            </div>
+            <div className="relative mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {EXTRAS.map(extra => {
+                const Icon = extra.icon;
+                return (
+                  <div key={extra.title} className="rounded-[1.5rem] border border-white/10 bg-white/[0.05] p-4 backdrop-blur-md transition duration-300 hover:border-white/20 hover:bg-white/[0.09] sm:p-5">
+                    <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${extra.accent}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <h3 className="mt-3.5 text-[15px] font-bold leading-tight tracking-[-0.01em] text-white">{extra.title}</h3>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/50">{extra.body}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </Reveal>
       </section>
 
       {/* ============ QR MODES ============ */}
@@ -778,7 +838,7 @@ export default async function Home() {
                       'Online ordering',
                       'Allergen labels',
                       'Dietary tags',
-                      '70+ languages',
+                      '12 languages · RTL ready',
                       'Guest mode — no signup',
                       'Optional account sync',
                     ].map(item => (

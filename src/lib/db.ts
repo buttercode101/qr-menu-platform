@@ -146,6 +146,7 @@ function initDb(db: Database.Database) {
       primary_language TEXT DEFAULT 'en',
       google_review_url TEXT,
       owner_key TEXT,
+      accepting_orders INTEGER DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
@@ -297,6 +298,21 @@ function initDb(db: Database.Database) {
   } catch {
     // column already exists
   }
+  try {
+    db.exec(`ALTER TABLE restaurants ADD COLUMN accepting_orders INTEGER DEFAULT 1`);
+  } catch {
+    // column already exists
+  }
+
+  // Indexes for the queries that run on every request
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_orders_restaurant_created ON orders (restaurant_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
+    CREATE INDEX IF NOT EXISTS idx_items_menu ON items (menu_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_categories_menu ON categories (menu_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_qr_restaurant ON qr_codes (restaurant_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_analytics_restaurant ON analytics_events (restaurant_id, type, created_at DESC);
+  `);
 }
 
 // Initialize database on first use

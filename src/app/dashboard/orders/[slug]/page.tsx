@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
+import { formatMoney } from '@/lib/format';
+import { playOrderChime, unlockAudio } from '@/lib/sound';
 import {
   ClipboardList,
   Clock,
@@ -86,13 +88,30 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState<Date | null>(null);
+  const [currency, setCurrency] = useState('USD');
+  const knownIds = useRef<Set<string> | null>(null);
+  const soundRef = useRef(true);
 
   const loadOrders = useCallback(async (silent = false) => {
     try {
       const ordersRes = await fetch(`/api/orders/${slug}`);
       const ordersData = await ordersRes.json();
       if (!ordersRes.ok) throw new Error(ordersData.error || 'Failed to load orders');
-      setOrders(ordersData.orders || []);
+      const next: Order[] = ordersData.orders || [];
+      if (knownIds.current) {
+        const fresh = next.filter(o => !knownIds.current!.has(o.id) && o.status === 'PENDING');
+        if (fresh.length > 0) {
+          if (soundRef.current) playOrderChime();
+          showSuccess(
+            fresh.length === 1
+              ? `New order #${fresh[0].order_number} just landed.`
+              : `${fresh.length} new orders just landed.`,
+            5000
+          );
+        }
+      }
+      knownIds.current = new Set(next.map(o => o.id));
+      setOrders(next);
       setLastSync(new Date());
     } catch (err) {
       if (!silent) setError((err as unknown as Error).message || 'Failed to load orders');
@@ -102,16 +121,40 @@ export default function OrdersPage() {
   }, [slug]);
 
   useEffect(() => {
+    knownIds.current = null;
     loadOrders();
-    const t = setInterval(() => loadOrders(true), 20000);
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') loadOrders(true);
+    }, 8000);
     return () => clearInterval(t);
   }, [loadOrders]);
+
+  useEffect(() => {
+    try {
+      soundRef.current = localStorage.getItem('qr_order_sound') !== '0';
+    } catch {
+      // ignore
+    }
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    const onSound = (e: Event) => {
+      soundRef.current = (e as CustomEvent).detail !== false;
+    };
+    window.addEventListener('qr-order-sound', onSound);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('qr-order-sound', onSound);
+    };
+  }, []);
 
   useEffect(() => {
     fetch(`/api/restaurants/${slug}`)
       .then(r => r.json())
       .then(d => {
         if (d.restaurant?.name) setRestaurantName(d.restaurant.name);
+        if (d.restaurant?.currency) setCurrency(d.restaurant.currency);
       })
       .catch(() => {});
   }, [slug]);
@@ -258,8 +301,11 @@ export default function OrdersPage() {
               style={{ background: 'radial-gradient(circle, #c9f24d55, transparent 70%)' }}
             />
             <p className="relative font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">Revenue</p>
-            <p className="relative mt-2 break-words text-[clamp(1.15rem,5.2vw,1.9rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums">
-              ${revenue.toFixed(2)}
+            <p
+              className="relative mt-2 break-words text-[clamp(1.15rem,5.2vw,1.9rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums"
+              dir="ltr"
+            >
+              {formatMoney(revenue, currency)}
             </p>
             <p className="relative mt-1.5 flex items-center gap-1 text-[11px] text-white/40">
               <TrendingUp className="h-3 w-3" /> From completed orders
@@ -358,8 +404,8 @@ export default function OrdersPage() {
                   <div className="mt-4 flex items-end justify-between gap-3 rounded-[1.3rem] bg-ink/[0.035] px-4 py-3">
                     <div>
                       <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/40">Total</p>
-                      <p className="mt-0.5 text-2xl font-bold leading-none tracking-[-0.03em]">
-                        ${(order.total_amount || 0).toFixed(2)}
+                      <p className="mt-0.5 text-2xl font-bold leading-none tracking-[-0.03em]" dir="ltr">
+                        {formatMoney(order.total_amount || 0, currency)}
                       </p>
                     </div>
                     <div className="text-right">
@@ -378,10 +424,17 @@ export default function OrdersPage() {
                         <li key={`${line.item_id}-${i}`} className="flex items-start justify-between gap-3 text-[12.5px] leading-snug">
                           <span className="flex min-w-0 items-start gap-2 text-ink/75">
                             <span className="shrink-0 font-mono text-[11px] font-semibold text-ink">{line.quantity}×</span>
-                            <span className="min-w-0 break-words">{line.name}</span>
+                            <span className="min-w-0 break-words">
+                              {line.name}
+                              {line.notes ? (
+                                <span className="mt-0.5 block text-[11px] italic text-ink/45">
+                                  “{line.notes}”
+                                </span>
+                              ) : null}
+                            </span>
                           </span>
-                          <span className="shrink-0 font-medium tabular-nums text-ink/55">
-                            ${(line.unit_price * line.quantity).toFixed(2)}
+                          <span className="shrink-0 font-medium tabular-nums text-ink/55" dir="ltr">
+                            {formatMoney(line.unit_price * line.quantity, currency)}
                           </span>
                         </li>
                       ))}

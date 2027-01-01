@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, getAll, persistDatabase, syncDatabase } from '@/lib/db';
 import { canManageRestaurant, forbidden, getRestaurantByMenuId } from '@/lib/ownership';
+import { sanitizeTranslations } from '@/lib/translations';
+
+
 
 export async function GET(
   request: NextRequest,
@@ -24,7 +27,7 @@ export async function POST(
   await syncDatabase();
   try {
     const { menuId } = await params;
-    const { name, description, price, category_id, allergens, dietary_tags, is_available, is_featured } = await request.json();
+    const { name, description, price, category_id, allergens, dietary_tags, is_available, is_featured, photo_url, translations } = await request.json();
 
     if (!name || !String(name).trim() || price === undefined || price === null || price === '') {
       return NextResponse.json({ error: 'Name and price required' }, { status: 400 });
@@ -49,10 +52,20 @@ export async function POST(
       }
     }
 
+    let photoUrl: string | null = null;
+    if (typeof photo_url === 'string' && photo_url.trim()) {
+      const url = photo_url.trim();
+      if (!/^https?:\/\//i.test(url) && !url.startsWith('/')) {
+        return NextResponse.json({ error: 'Photo URL must start with http://, https:// or /' }, { status: 400 });
+      }
+      photoUrl = url.slice(0, 500);
+    }
+    const cleanTranslations = sanitizeTranslations(translations);
+
     const id = crypto.randomUUID();
     run(
-      `INSERT INTO items (id, menu_id, category_id, name, description, price, allergens, dietary_tags, is_available, is_featured)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO items (id, menu_id, category_id, name, description, price, photo_url, allergens, dietary_tags, translations, is_available, is_featured)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         menuId,
@@ -60,8 +73,10 @@ export async function POST(
         String(name).trim(),
         description || null,
         numericPrice,
-        JSON.stringify(Array.isArray(allergens) ? allergens : []),
-        JSON.stringify(Array.isArray(dietary_tags) ? dietary_tags : []),
+        photoUrl,
+        JSON.stringify(Array.isArray(allergens) ? allergens.map(String).filter(Boolean) : []),
+        JSON.stringify(Array.isArray(dietary_tags) ? dietary_tags.map(String).filter(Boolean) : []),
+        cleanTranslations,
         is_available !== false ? 1 : 0,
         is_featured ? 1 : 0
       ]

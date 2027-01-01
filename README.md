@@ -7,11 +7,13 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 ### Free Forever Core Tier
 - **Unlimited menu items** across unlimited categories
 - **6 QR modes**: table, unified, hotel/room, tablet/kiosk, self-select, display-only
-- **Multilingual** support (70+ languages with translation fields)
-- **Allergen labels** on menu items
-- **Online ordering** (pickup / dine-in / delivery)
-- **Google Review boost** (QR flow leads to review page)
-- **Basic analytics** (views, scans, orders)
+- **Multilingual menus**: 12 languages with RTL (right-to-left Arabic) support and per-dish translations
+- **Allergen labels & dietary tags** on every menu item
+- **Online ordering**: pickup, dine-in, delivery with table/room prefill
+- **Google Review boost**: QR flow leads to review page; one-tap "Rate us on Google" after orders
+- **Basic analytics**: menu views, scans, orders
+- **Print-ready posters**: table tents, posters and Google-review QR sheets, two-per-page
+- **Guest recovery link**: one private link restores every menu on any device — no account needed
 
 ### Restaurant Owner
 - **No signup, no credit card, no forced account** — create a restaurant in seconds
@@ -19,15 +21,25 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - Optional signup / login syncs menus across devices and claims any guest restaurants
 - Dashboard with overview, orders, menus, QR codes tabs
 - Onboarding flow to create restaurant profile
-- Menu editor: categories + items with prices, allergens, dietary tags
-- Order management with status updates (Pending → Preparing → Completed)
-- QR code generator for all 6 modes
+- Menu editor: categories + items with prices, allergens, dietary tags, photo URLs, featured toggles, translations
+- Bulk "paste-to-import" menu importer — copy from a doc/website and watch categories and dishes appear
+- Order management with status updates (Pending → Preparing → Completed) and live polling alerts with chimes
+- Revenue insights, top dishes, busiest hour charts
+- QR code generator for all 6 modes with download and print
+- Restaurant settings: currency select, language ordering, accepting-orders toggle, Google review URL
+- Settings and dashboard stay in sync via localStorage (sound preference)
 
 ### Customer
-- Scan QR → menu loads in browser
-- Browse categories, search items
-- Cart + place order (dine-in / pickup / delivery)
-- Order confirmation
+- Scan QR → menu loads instantly in browser
+- Currency formatting to the restaurant's chosen currency
+- Language switcher with RTL support; dish translations fall back to primary language
+- Dietary AND allergen filters; search; sticky category bar
+- Item cards with photos, featured badges, localized names/descriptions, formatted prices
+- Cart persisted to localStorage (unavailable items dropped on restore)
+- Per-item notes; order-type selector; name/table/room; kitchen note
+- Order tracking sheet: 5-second polling, 3-step status stepper, cancelled state, line items/total
+- Post-order rating + review form; one-tap Google review button; reorder option
+- Saved last order (12h) with hero "Track order" chip
 
 ## Tech Stack
 
@@ -39,6 +51,7 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - **Database**: SQLite via better-sqlite3 (file-based locally; persisted to Vercel Blob in production)
 - **Auth**: Custom session tokens (cookie-based, hashed passwords via SHA-256 salt) + cookie-scoped guest mode
 - **QR**: qrcode library generating PNG data URLs (server- and client-side)
+- **Sound**: WebAudio order chime, no asset files
 - **Deployment**: Vercel (production) / local dev server
 
 ## Design System
@@ -74,24 +87,39 @@ On Vercel, the SQLite database lives at `/tmp/qr-menu.db` and is snapshotted to 
 ```
 src/
 ├── app/
-│   ├── api/              # REST API routes (auth, restaurants, menus, orders, qr)
-│   ├── dashboard/        # Owner app: overview, menu editor, QR studio, orders, onboarding
+│   ├── api/              # REST API routes (auth, restaurants, menus, orders, qr, public)
+│   ├── dashboard/        # Owner app: overview, menu editor, QR studio, orders, settings
 │   ├── m/[slug]/         # Public mobile-first customer menu + ordering
 │   ├── login/            # Optional owner login
 │   ├── signup/           # Optional owner signup (claims guest restaurants)
-│   └── page.tsx          # Landing page (design showcase + live demo QR)
+│   ├── page.tsx          # Landing page (design showcase + live demo QR)
+│   └── recover/          # Guest-mode recovery key entry
 ├── components/           # Logo, Reveal, AppHeader, AuthShell, ToastHost
-├── lib/
-│   ├── db.ts             # SQLite schema, CRUD helpers, Blob snapshot persistence
-│   ├── auth.ts           # Password hashing + session tokens
-│   ├── ownership.ts      # Owner/guest authorization helpers shared by API routes
-│   └── toast.ts          # Toast store
+└── lib/
+    ├── db.ts             # SQLite schema, CRUD helpers, Blob snapshot persistence
+    ├── auth.ts           # Password hashing + session tokens
+    ├── ownership.ts      # Owner/guest authorization helpers shared by API routes
+    ├── toast.ts          # Toast store
+    ├── format.ts         # currency formatting, list parsing, time-ago
+    ├── i18n.ts           # 12-language dictionary + itemText / translator
+    ├── menu-import.ts    # paste-a-menu text parser
+    ├── sound.ts          # WebAudio order chime
+    └── translations.ts   # per-dish translation sanitization
 └── proxy.ts              # Request middleware (no forced-auth redirects)
 ```
 
 ### Guest mode
 
 Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_key` cookie (365 days) and scopes all owner queries to it. Optional signup claims guest restaurants (`UPDATE restaurants SET user_id = ? WHERE owner_key = ?`) and syncs them across devices. There is no forced signup or login redirect anywhere.
+
+**Guest recovery**: if cookies are cleared or you open a new device, the recovery key shown in Settings restores access via `/recover?key=<key>` → `POST /api/auth/recover`, which swaps the `owner_key` cookie.
+
+### Customer localStorage keys
+- `qr_cart_<slug>` — cart contents, restored on return visits
+- `qr_order_<slug>` — saved last order (12h) for quick reorder/tracking
+- `qr_menu_lang` — chosen menu language
+- `qr_rated_<orderId>` — prevents duplicate ratings
+- `qr_order_sound` — dashboard new-order sound preference
 
 ## API Endpoints
 
@@ -100,7 +128,9 @@ Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_
 | POST | /api/auth/signup | Create owner account |
 | POST | /api/auth/login | Log in (sets session cookie) |
 | POST | /api/auth/logout | Destroy session |
+| POST | /api/auth/recover | Guest recovery key → sets `owner_key` cookie |
 | GET | /api/auth/me | Current session user |
+| GET | /api/restaurants/[slug]/access | Owner-only recovery key (cookie-scoped) |
 | POST | /api/restaurants | Create restaurant (guest or signed-in; creates default menu) |
 | GET | /api/restaurants | List restaurants for current owner |
 | GET | /api/restaurants/[slug] | Get public restaurant info (never exposes owner fields) |
@@ -112,14 +142,18 @@ Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_
 | GET | /api/restaurants/[slug]/menu/[menuId]/items | List items |
 | POST | /api/menus/[menuId]/categories | Create category (owner only) |
 | POST | /api/menus/[menuId]/items | Create item (owner only) |
-| GET | /api/menus/[menuId]/items | List items |
 | PATCH | /api/menus/[menuId]/items/[itemId] | Edit item, toggle availability, feature, allergens, dietary tags (owner only) |
 | DELETE | /api/menus/[menuId]/items/[itemId] | Remove item from the menu (owner only; order history is preserved) |
-| POST | /api/orders | Place an order — prices are resolved server-side; unavailable/foreign items are rejected |
+| POST | /api/menus/[menuId]/items/import | Bulk create categories + items from pasted menu text |
+| POST | /api/orders | Place an order — prices are resolved server-side; unavailable/foreign items rejected; 409 when ordering paused |
 | GET | /api/orders/[restaurantSlug] | List orders with line items (owner only) |
 | PATCH | /api/orders/[restaurantSlug] | Update order status (owner only) |
-| POST | /api/qr-codes/[slug]/generate | Generate QR code (owner only) |
+| GET | /api/public/menu/[slug] | Public menu: restaurant + menus/categories/items, records `menu_view` |
+| GET | /api/public/orders/[orderId] | Guest order tracking with line items + currency (unguessable UUID) |
+| POST | /api/qr-codes/[slug]/scan | Scan attribution by `qr_id` or `mode`; counts once per session |
 | GET | /api/qr-codes/[slug] | List QR codes (owner only) |
+| POST | /api/qr-codes/[slug]/generate | Generate QR code (owner only) |
+| POST | /api/reviews | Create a rating + review for an order |
 
 ### Ownership & authorization
 
@@ -141,10 +175,6 @@ vercel --prod
 
 Set `NODE_ENV=production`. Locally SQLite writes to `dev.db` in the project root; on Vercel it writes to `/tmp/qr-menu.db` and persists snapshots through the connected Vercel Blob store.
 
-## Competitive Edge (vs MenuForma)
+## Competitive Edge
 
-- Free forever core tier (no credit card)
-- Unlimited menu items on free tier
-- 6 QR modes included free
-- Restaurant-first design: owner dashboard + customer menu in one product
-- Open source (MIT-style public repo)
+Free forever core tier (no credit card), unlimited menu items, six QR modes included free, 12 languages with RTL, allergen/dietary filters, paste-to-import, print-ready posters with Google-review QR, live order chimes and insights, and a private guest recovery link — none of it behind a paywall.

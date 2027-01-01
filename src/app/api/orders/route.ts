@@ -44,9 +44,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid order data' }, { status: 400 });
     }
 
-    const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE id = ?', [restaurant_id]);
+    const restaurant = get<{ id: string; accepting_orders: number | null }>('SELECT id, accepting_orders FROM restaurants WHERE id = ?', [restaurant_id]);
     if (!restaurant) {
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
+    }
+    if (restaurant.accepting_orders === 0) {
+      return NextResponse.json({ error: 'This restaurant is not accepting orders right now. Please try again shortly.' }, { status: 409 });
     }
 
     // Resolve each line against the restaurant's real menu to prevent price tampering

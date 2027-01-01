@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
+import Link from 'next/link';
 import {
   QrCode,
   Download,
@@ -19,6 +20,7 @@ import {
   Tablet,
   Hand,
   Eye,
+  Printer,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -254,17 +256,25 @@ export default function QRPage() {
 
       <div className="wrap relative py-6 sm:py-8">
         {/* Heading */}
-        <div className="mb-6 max-w-2xl">
-          <p className="eyebrow">
-            <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Scan-powered menus
-          </p>
-          <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.045em]">
-            Six ways to get <span className="serif-italic font-normal">scanned.</span>
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-ink/55 sm:text-[15px]">
-            Pick a mode, point it at your menu, and print it on everything. Every QR code is
-            free, unlimited, and ready to download.
-          </p>
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <p className="eyebrow">
+              <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Scan-powered menus
+            </p>
+            <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.045em]">
+              Six ways to get <span className="serif-italic font-normal">scanned.</span>
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-ink/55 sm:text-[15px]">
+              Pick a mode, point it at your menu, and print it on everything. Every QR code is
+              free, unlimited, and ready to download.
+            </p>
+          </div>
+          <Link
+            href={`/dashboard/qr/${slug}/print`}
+            className="btn-outline btn-sm shrink-0"
+          >
+            <Printer className="h-3.5 w-3.5" /> Print posters
+          </Link>
         </div>
 
         {error && (
@@ -525,7 +535,7 @@ export default function QRPage() {
                       <span>{formatDate(qr.created_at)}</span>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-[1fr_auto_auto] gap-2">
+                    <div className="mt-4 grid grid-cols-[1fr_auto_auto_auto] gap-2">
                       <button
                         onClick={() => qrImg && downloadQr(qrImg, qr.mode, qr.id)}
                         disabled={!qrImg}
@@ -533,6 +543,14 @@ export default function QRPage() {
                       >
                         <Download className="h-3.5 w-3.5" /> Download
                       </button>
+                      <Link
+                        href={`/dashboard/qr/${slug}/print?qr=${qr.id}`}
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime active:scale-95"
+                        aria-label="Print poster for this QR code"
+                        title="Print poster"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                      </Link>
                       <button
                         onClick={() => copyLink(qr.target_url, qr.id)}
                         className="flex h-11 w-11 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-lime active:scale-95"

@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     const ownerKey = request.cookies.get('owner_key')?.value;
 
     let restaurants: any[] = [];
-    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, created_at, updated_at`;
+    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, created_at, updated_at`;
 
     if (sessionToken) {
       const user = verifySessionToken(sessionToken);
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
   await syncDatabase();
   try {
     const body = await request.json();
-    const { name, description, address, city, phone, user_id } = body;
+    const { name, description, address, city, phone, user_id, currency } = body;
 
     if (!name || !String(name).trim()) {
       return NextResponse.json({ error: 'Restaurant name is required' }, { status: 400 });
@@ -67,10 +67,12 @@ export async function POST(request: NextRequest) {
 
     const finalUserId = sessionUser?.id || (typeof user_id === 'string' && user_id.length > 0 ? user_id : '');
 
+    const currencyCode = /^[A-Z]{3}$/.test(String(currency || '').toUpperCase()) ? String(currency).toUpperCase().slice(0, 3) : 'USD';
+
     run(
-      `INSERT INTO restaurants (id, name, slug, description, address, city, phone, user_id, owner_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, name, slug, description || null, address || null, city || null, phone || null, finalUserId, ownerKey]
+      `INSERT INTO restaurants (id, name, slug, description, address, city, phone, user_id, owner_key, currency)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, name, slug, description || null, address || null, city || null, phone || null, finalUserId, ownerKey, currencyCode]
     );
 
     // Every new restaurant starts with a ready-to-fill menu so the editor works immediately

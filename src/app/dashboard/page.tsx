@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Logo, { LogoMark } from '@/components/Logo';
+import { formatMoney } from '@/lib/format';
+import { playOrderChime, unlockAudio } from '@/lib/sound';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   LayoutGrid,
   UtensilsCrossed,
@@ -21,6 +24,9 @@ import {
   Receipt,
   ChevronDown,
   Bell,
+  Settings,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
 interface Restaurant {
@@ -30,6 +36,15 @@ interface Restaurant {
   description: string | null;
   city: string | null;
   phone: string | null;
+  currency?: string | null;
+  accepting_orders?: number | null;
+}
+
+interface OrderLine {
+  item_id: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
 }
 
 interface Order {
@@ -40,6 +55,7 @@ interface Order {
   order_type: string;
   customer_name?: string | null;
   created_at: string;
+  items?: OrderLine[];
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -69,6 +85,12 @@ function timeAgo(value: string) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+function parseOrderDate(value: string): Date | null {
+  if (!value) return null;
+  const d = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
@@ -78,6 +100,40 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [togglingOrders, setTogglingOrders] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const soundOnRef = useRef(true);
+  const knownOrderIds = useRef<Set<string> | null>(null);
+
+  // Sound preference lives in localStorage so settings + dashboard stay in sync.
+  useEffect(() => {
+    try {
+      const on = localStorage.getItem('qr_order_sound') !== '0';
+      setSoundOn(on);
+      soundOnRef.current = on;
+    } catch {
+      // ignore
+    }
+    const onSound = (e: Event) => {
+      const value = (e as CustomEvent).detail !== false;
+      setSoundOn(value);
+      soundOnRef.current = value;
+    };
+    window.addEventListener('qr-order-sound', onSound);
+    return () => window.removeEventListener('qr-order-sound', onSound);
+  }, []);
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSoundOn(next);
+    soundOnRef.current = next;
+    try {
+      localStorage.setItem('qr_order_sound', next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    showSuccess(next ? 'New order sound is on.' : 'New order sound is muted.');
+  }
 
   useEffect(() => {
     async function load() {
@@ -100,19 +156,64 @@ export default function DashboardPage() {
     load();
   }, []);
 
+  // Load orders now, then poll quietly so the kitchen hears about new tickets.
   useEffect(() => {
+    if (!selectedRestaurant) return;
+    const slug = selectedRestaurant.slug;
+    let cancelled = false;
+    knownOrderIds.current = null;
+    setOrders([]);
+
     async function loadOrders() {
-      if (!selectedRestaurant) return;
       try {
-        const res = await fetch(`/api/orders/${selectedRestaurant.slug}`);
+        const res = await fetch(`/api/orders/${slug}`);
+        if (!res.ok) return;
         const data = await res.json();
-        setOrders(data.orders || []);
+        if (cancelled) return;
+        const next: Order[] = data.orders || [];
+        if (knownOrderIds.current) {
+          const fresh = next.filter(
+            o => !knownOrderIds.current!.has(o.id) && o.status === 'PENDING'
+          );
+          if (fresh.length > 0 && soundOnRef.current) {
+            playOrderChime();
+          }
+          if (fresh.length > 0) {
+            showSuccess(
+              fresh.length === 1
+                ? `New order #${fresh[0].order_number} just landed.`
+                : `${fresh.length} new orders just landed.`,
+              5000
+            );
+          }
+        }
+        knownOrderIds.current = new Set(next.map(o => o.id));
+        setOrders(next);
       } catch (err) {
         console.error(err);
       }
     }
+
     loadOrders();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') loadOrders();
+    }, 8000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [selectedRestaurant]);
+
+  // Browsers only allow audio after a user gesture — unlock on first interaction.
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   async function handleSignOut() {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -122,6 +223,112 @@ export default function DashboardPage() {
   const pending = orders.filter(o => o.status === 'PENDING').length;
   const completedOrders = orders.filter(o => o.status === 'COMPLETED');
   const revenue = completedOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
+  const currency = selectedRestaurant?.currency || 'USD';
+  const money = (v: number) => formatMoney(v, currency);
+  const acceptingOrders = selectedRestaurant ? selectedRestaurant.accepting_orders !== 0 : true;
+
+  const dayBuckets = useMemo(() => {
+    const days: { key: string; label: string; total: number; count: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      days.push({
+        key,
+        label: d.toLocaleDateString('en', { weekday: 'short' }).slice(0, 2),
+        total: 0,
+        count: 0,
+      });
+    }
+    const map = new Map(days.map(d => [d.key, d]));
+    orders.forEach(o => {
+      if (o.status === 'CANCELLED') return;
+      const dt = parseOrderDate(o.created_at);
+      if (!dt) return;
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      const bucket = map.get(key);
+      if (bucket) {
+        bucket.total += o.total_amount || 0;
+        bucket.count += 1;
+      }
+    });
+    return days;
+  }, [orders]);
+
+  const maxDay = Math.max(1, ...dayBuckets.map(d => d.total));
+  const weekRevenue = dayBuckets.reduce((s, d) => s + d.total, 0);
+  const weekOrders = dayBuckets.reduce((s, d) => s + d.count, 0);
+  const avgOrder = completedOrders.length > 0 ? revenue / completedOrders.length : 0;
+
+  const topDishes = useMemo(() => {
+    const map = new Map<string, { name: string; qty: number; revenue: number }>();
+    orders.forEach(o => {
+      if (o.status === 'CANCELLED') return;
+      (o.items || []).forEach(it => {
+        const key = it.item_id || it.name;
+        const cur = map.get(key) || { name: it.name, qty: 0, revenue: 0 };
+        cur.qty += it.quantity;
+        cur.revenue += it.quantity * it.unit_price;
+        map.set(key, cur);
+      });
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5);
+  }, [orders]);
+
+  const peakHour = useMemo(() => {
+    const counts = new Array<number>(24).fill(0);
+    orders.forEach(o => {
+      if (o.status === 'CANCELLED') return;
+      const dt = parseOrderDate(o.created_at);
+      if (dt) counts[dt.getHours()] += 1;
+    });
+    let best = -1;
+    let bestCount = 0;
+    counts.forEach((c, h) => {
+      if (c > bestCount) {
+        bestCount = c;
+        best = h;
+      }
+    });
+    if (best < 0) return null;
+    const fmt = (h: number) => {
+      const hh = h % 12 === 0 ? 12 : h % 12;
+      return `${hh} ${h < 12 ? 'AM' : 'PM'}`;
+    };
+    return { from: fmt(best), to: fmt((best + 1) % 24), count: bestCount };
+  }, [orders]);
+
+  async function toggleAcceptingOrders() {
+    if (!selectedRestaurant || togglingOrders) return;
+    const prev = selectedRestaurant;
+    const next = !(prev.accepting_orders !== 0);
+    setTogglingOrders(true);
+    setSelectedRestaurant({ ...prev, accepting_orders: next ? 1 : 0 });
+    setRestaurants(list =>
+      list.map(r => (r.id === prev.id ? { ...r, accepting_orders: next ? 1 : 0 } : r))
+    );
+    try {
+      const res = await fetch(`/api/restaurants/${prev.slug}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accepting_orders: next }),
+      });
+      if (!res.ok) throw new Error('failed');
+      showSuccess(
+        next
+          ? 'Ordering is live again.'
+          : 'New orders are paused. Guests can still browse your menu.'
+      );
+    } catch {
+      setSelectedRestaurant(prev);
+      setRestaurants(list => list.map(r => (r.id === prev.id ? prev : r)));
+      showError('Could not update ordering status.');
+    } finally {
+      setTogglingOrders(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -151,6 +358,7 @@ export default function DashboardPage() {
         { href: `/dashboard/menu/${selectedRestaurant.slug}`, label: 'Menu editor', icon: UtensilsCrossed, active: false, external: false },
         { href: `/dashboard/orders/${selectedRestaurant.slug}`, label: 'Orders', icon: ClipboardList, active: false, external: false, badge: pending },
         { href: `/dashboard/qr/${selectedRestaurant.slug}`, label: 'QR codes', icon: QrCode, active: false, external: false },
+        { href: `/dashboard/settings/${selectedRestaurant.slug}`, label: 'Settings', icon: Settings, active: false, external: false },
         { href: `/m/${selectedRestaurant.slug}`, label: 'Live menu', icon: ExternalLink, active: false, external: true },
       ]
     : [{ href: '/dashboard', label: 'Overview', icon: LayoutGrid, active: true, external: false }];
@@ -410,6 +618,31 @@ export default function DashboardPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={toggleAcceptingOrders}
+                      disabled={togglingOrders}
+                      className={`btn-sm inline-flex items-center gap-2 rounded-full border px-3.5 transition active:scale-95 disabled:opacity-60 ${
+                        acceptingOrders
+                          ? 'border-ink/10 bg-white/60 text-ink/70 hover:bg-white'
+                          : 'border-coral/30 bg-coral-soft text-[#c53c1f]'
+                      }`}
+                      title={acceptingOrders ? 'Pause new orders' : 'Resume new orders'}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          acceptingOrders ? 'bg-lime animate-pulse-dot' : 'bg-coral'
+                        }`}
+                      />
+                      {acceptingOrders ? 'Ordering on' : 'Ordering paused'}
+                    </button>
+                    <button
+                      onClick={toggleSound}
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/60 transition hover:bg-white hover:text-ink active:scale-95"
+                      aria-label={soundOn ? 'Mute new order sound' : 'Unmute new order sound'}
+                      title={soundOn ? 'New order sound on' : 'New order sound off'}
+                    >
+                      {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                    </button>
                     <Link href={`/dashboard/menu/${selectedRestaurant.slug}`} className="btn-outline btn-sm">
                       <UtensilsCrossed className="h-3.5 w-3.5" /> Edit menu
                     </Link>
@@ -491,8 +724,11 @@ export default function DashboardPage() {
                         <TrendingUp className="h-4 w-4" />
                       </span>
                     </div>
-                    <p className="relative mt-3 break-words text-[clamp(1.1rem,5vw,2.2rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums">
-                      ${revenue.toFixed(2)}
+                    <p
+                      className="relative mt-3 break-words text-[clamp(1.1rem,5vw,2.2rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums"
+                      dir="ltr"
+                    >
+                      {money(revenue)}
                     </p>
                     <p className="relative mt-2 text-[11.5px] text-white/40">From completed orders</p>
                   </div>
@@ -580,6 +816,134 @@ export default function DashboardPage() {
                   </Link>
                 </div>
 
+                {/* Insights */}
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 lg:gap-4">
+                  <div className="card rounded-[2rem] p-5 sm:p-6 lg:col-span-7">
+                    <div className="flex flex-wrap items-end justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                          Last 7 days
+                        </p>
+                        <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">
+                          <span className="serif-italic font-normal">Momentum.</span>
+                        </h2>
+                      </div>
+                      <div className="text-end">
+                        <p className="text-xl font-bold tracking-tight tabular-nums" dir="ltr">
+                          {money(weekRevenue)}
+                        </p>
+                        <p className="text-[11px] text-ink/45">
+                          {weekOrders} order{weekOrders === 1 ? '' : 's'} this week
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 flex h-24 items-end gap-2">
+                      {dayBuckets.map((d, i) => {
+                        const h =
+                          d.total > 0 ? Math.max(10, Math.round((d.total / maxDay) * 100)) : 4;
+                        const isToday = i === dayBuckets.length - 1;
+                        return (
+                          <div
+                            key={d.key}
+                            className="flex h-full flex-1 items-end"
+                            title={`${d.label}: ${money(d.total)} · ${d.count} order${d.count === 1 ? '' : 's'}`}
+                          >
+                            <div
+                              className={`w-full rounded-t-[10px] transition-all duration-500 ${
+                                d.total > 0
+                                  ? isToday
+                                    ? 'bg-lime ring-1 ring-ink/80'
+                                    : 'bg-ink/80'
+                                  : 'bg-ink/[0.08]'
+                              }`}
+                              style={{ height: `${h}%` }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-1.5 flex gap-2">
+                      {dayBuckets.map((d, i) => (
+                        <span
+                          key={d.key}
+                          className={`flex-1 text-center font-mono text-[9.5px] uppercase tracking-[0.08em] ${
+                            i === dayBuckets.length - 1 ? 'font-bold text-ink' : 'text-ink/40'
+                          }`}
+                        >
+                          {d.label}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-ink/[0.06] pt-3 text-[11.5px] text-ink/50">
+                      <span>
+                        <span className="font-semibold text-ink/75" dir="ltr">
+                          {money(avgOrder)}
+                        </span>{' '}
+                        avg order
+                      </span>
+                      {peakHour && (
+                        <span>
+                          Busiest hour{' '}
+                          <span className="font-semibold text-ink/75">
+                            {peakHour.from}–{peakHour.to}
+                          </span>
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-lime ring-1 ring-ink/60" /> Today
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="card rounded-[2rem] p-5 sm:p-6 lg:col-span-5">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                      Most ordered
+                    </p>
+                    <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">
+                      Top <span className="serif-italic font-normal">dishes.</span>
+                    </h2>
+                    {topDishes.length === 0 ? (
+                      <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-ink/10 px-4 py-8 text-center">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ink text-lime">
+                          <Sparkles className="h-5 w-5" />
+                        </span>
+                        <p className="mt-3 text-sm font-semibold">Your bestsellers will show up here.</p>
+                        <p className="mt-1 text-[12px] text-ink/45">
+                          As soon as orders start coming in.
+                        </p>
+                      </div>
+                    ) : (
+                      <ul className="mt-4 space-y-1">
+                        {topDishes.map((dish, i) => (
+                          <li key={`${dish.name}-${i}`} className="flex items-center gap-3 rounded-2xl px-1.5 py-2">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] font-mono text-[11px] font-semibold text-ink/60">
+                              {i + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[13.5px] font-semibold leading-tight">
+                                {dish.name}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-ink/45" dir="ltr">
+                                {dish.qty} sold · {money(dish.revenue)}
+                              </p>
+                            </div>
+                            <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-ink/[0.07] sm:block">
+                              <div
+                                className="h-full rounded-full bg-lime"
+                                style={{
+                                  width: `${Math.max(12, Math.round((dish.qty / topDishes[0].qty) * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
                 {/* Recent orders */}
                 <div className="card overflow-hidden rounded-[2rem]">
                   <div className="flex items-center justify-between gap-2 px-4 py-4 sm:px-6 sm:py-5">
@@ -636,8 +1000,11 @@ export default function DashboardPage() {
                             </p>
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-1.5">
-                            <span className="text-sm font-bold tracking-tight tabular-nums">
-                              ${(o.total_amount || 0).toFixed(2)}
+                            <span
+                              className="text-sm font-bold tracking-tight tabular-nums"
+                              dir="ltr"
+                            >
+                              {money(o.total_amount || 0)}
                             </span>
                             <span className={`chip !px-2 !py-0.5 !text-[10px] ${STATUS_STYLE[o.status] || 'bg-ink/5 text-ink/60'}`}>
                               {o.status}

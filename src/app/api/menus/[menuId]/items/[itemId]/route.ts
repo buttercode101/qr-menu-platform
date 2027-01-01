@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { canManageRestaurant, forbidden, getRestaurantByMenuId } from '@/lib/ownership';
+import { sanitizeTranslations } from '@/lib/translations';
 
 type ItemRow = {
   id: string;
@@ -86,6 +87,23 @@ export async function PATCH(
     if (body.is_featured !== undefined) {
       fields.push('is_featured = ?');
       values.push(body.is_featured ? 1 : 0);
+    }
+    if (body.photo_url !== undefined) {
+      if (body.photo_url === null || body.photo_url === '') {
+        fields.push('photo_url = ?');
+        values.push(null);
+      } else {
+        const url = String(body.photo_url).trim();
+        if (!/^https?:\/\//i.test(url) && !url.startsWith('/')) {
+          return NextResponse.json({ error: 'Photo URL must start with http://, https:// or /' }, { status: 400 });
+        }
+        fields.push('photo_url = ?');
+        values.push(url.slice(0, 500));
+      }
+    }
+    if (body.translations !== undefined) {
+      fields.push('translations = ?');
+      values.push(sanitizeTranslations(body.translations));
     }
 
     if (fields.length === 0) {

@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppHeader from '@/components/AppHeader';
 import { showSuccess, showError } from '@/lib/toast';
+import { formatMoney, currencySymbol } from '@/lib/format';
+import { parseMenuText, SAMPLE_MENU_TEXT } from '@/lib/menu-import';
 import {
   Plus,
   Trash2,
@@ -15,6 +17,10 @@ import {
   CircleAlert,
   Layers,
   Star,
+  Pencil,
+  Copy,
+  FileText,
+  X,
 } from 'lucide-react';
 
 interface Category {
@@ -32,6 +38,7 @@ interface MenuItem {
   category_id: string | null;
   allergens: string[];
   dietary_tags: string[];
+  photo_url?: string | null;
   is_available: boolean;
   is_featured: boolean;
   sort_order: number;
@@ -79,6 +86,20 @@ function normalizeAllergens(raw: unknown): string[] {
   return [];
 }
 
+function parseCsv(value: string): string[] {
+  return value.split(',').map(s => s.trim()).filter(Boolean);
+}
+
+function normalizeMenuItems(raw: any[]): MenuItem[] {
+  return (raw || []).map(i => ({
+    ...i,
+    allergens: normalizeAllergens(i.allergens),
+    dietary_tags: normalizeAllergens(i.dietary_tags),
+    is_available: i.is_available !== 0 && i.is_available !== false,
+    is_featured: i.is_featured === 1 || i.is_featured === true,
+  }));
+}
+
 export default function MenuEditorPage() {
   const params = useParams();
   const slug = params.slug as string;
@@ -93,6 +114,26 @@ export default function MenuEditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [currency, setCurrency] = useState('USD');
+
+  // Edit item modal
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    description: '',
+    price: '',
+    allergens: '',
+    dietary: '',
+    photo_url: '',
+    is_featured: false,
+    is_available: true,
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Bulk paste import
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
 
   // New category form
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -112,6 +153,7 @@ export default function MenuEditorPage() {
         const restData = await restRes.json();
         if (!restData.restaurant) throw new Error('Restaurant not found');
         setRestaurantName(restData.restaurant.name);
+        if (restData.restaurant.currency) setCurrency(restData.restaurant.currency);
 
         const menusRes = await fetch(`/api/restaurants/${slug}/menus`);
         let menusData = await menusRes.json();
@@ -136,14 +178,7 @@ export default function MenuEditorPage() {
 
         const itemsRes = await fetch(`/api/restaurants/${slug}/menu/${menuId}/items`);
         const itemsData = await itemsRes.json();
-        const normalized: MenuItem[] = (itemsData.items || []).map((i: any) => ({
-          ...i,
-          allergens: normalizeAllergens(i.allergens),
-          dietary_tags: normalizeAllergens(i.dietary_tags),
-          is_available: i.is_available !== 0 && i.is_available !== false,
-          is_featured: i.is_featured === 1 || i.is_featured === true,
-        }));
-        setItems(normalized);
+        setItems(normalizeMenuItems(itemsData.items || []));
       } catch (err: any) {
         setError(err.message || 'Failed to load menu');
       } finally {
@@ -154,6 +189,194 @@ export default function MenuEditorPage() {
   }, [slug]);
 
   const menuId = menu?.id;
+  const parsedImport = useMemo(
+    () => (importOpen ? parseMenuText(importText) : { categories: [], itemCount: 0 }),
+    [importOpen, importText]
+  );
+
+  // Lock body scroll + close modals with Escape
+  useEffect(() => {
+    if (!editingItem && !importOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (editingItem) setEditingItem(null);
+      else setImportOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [editingItem, importOpen]);
+
+  function openEdit(item: MenuItem) {
+    setEditingItem(item);
+    setEditForm({
+      name: item.name,
+      description: item.description || '',
+      price: String(item.price),
+      allergens: item.allergens.join(', '),
+      dietary: item.dietary_tags.join(', '),
+      photo_url: item.photo_url || '',
+      is_featured: item.is_featured,
+      is_available: item.is_available,
+    });
+  }
+
+  async function saveEdit() {
+    if (!menuId || !editingItem) return;
+    const price = Number(editForm.price);
+    if (!editForm.name.trim()) {
+      showError('Give this dish a name.');
+      return;
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      showError('That price doesn’t look right.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const allergens = parseCsv(editForm.allergens);
+      const dietary = parseCsv(editForm.dietary);
+      const res = await fetch(`/api/menus/${menuId}/items/${editingItem.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          description: editForm.description.trim(),
+          price,
+          allergens,
+          dietary_tags: dietary,
+          photo_url: editForm.photo_url.trim() || null,
+          is_featured: editForm.is_featured,
+          is_available: editForm.is_available,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        showError(data.error || 'Could not save changes. Try again.');
+        return;
+      }
+      const updated: MenuItem = {
+        ...editingItem,
+        name: editForm.name.trim(),
+        description: editForm.description.trim() || null,
+        price,
+        allergens,
+        dietary_tags: dietary,
+        photo_url: editForm.photo_url.trim() || null,
+        is_featured: editForm.is_featured,
+        is_available: editForm.is_available,
+      };
+      setItems(prev => prev.map(i => (i.id === editingItem.id ? updated : i)));
+      setEditingItem(null);
+      showSuccess(`"${updated.name}" updated.`);
+    } catch {
+      showError('Network error — changes not saved.');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function toggleFeatured(item: MenuItem) {
+    if (!menuId) return;
+    const next = !item.is_featured;
+    setUpdatingId(item.id);
+    setItems(prev => prev.map(i => (i.id === item.id ? { ...i, is_featured: next } : i)));
+    try {
+      const res = await fetch(`/api/menus/${menuId}/items/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_featured: next }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      showSuccess(next ? `"${item.name}" is now a chef's pick.` : `"${item.name}" removed from chef's picks.`);
+    } catch {
+      setItems(prev => prev.map(i => (i.id === item.id ? { ...i, is_featured: item.is_featured } : i)));
+      showError('Could not update featured status. Try again.');
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function duplicateItem(item: MenuItem) {
+    if (!menuId || updatingId) return;
+    setUpdatingId(item.id);
+    try {
+      const res = await fetch(`/api/menus/${menuId}/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: `${item.name} (copy)`,
+          description: item.description,
+          price: item.price,
+          category_id: item.category_id,
+          allergens: item.allergens,
+          dietary_tags: item.dietary_tags,
+          photo_url: item.photo_url || undefined,
+          is_available: item.is_available,
+          is_featured: false,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(prev => [
+          ...prev,
+          {
+            ...item,
+            id: data.id,
+            name: `${item.name} (copy)`,
+            is_featured: false,
+            sort_order: prev.length,
+          },
+        ]);
+        showSuccess(`"${item.name}" duplicated.`);
+      } else {
+        showError('Could not duplicate this dish.');
+      }
+    } catch {
+      showError('Network error — dish not duplicated.');
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function runImport() {
+    if (!menuId || importBusy || parsedImport.itemCount === 0) return;
+    setImportBusy(true);
+    try {
+      const res = await fetch(`/api/menus/${menuId}/items/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categories: parsedImport.categories }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showError(data.error || 'Could not import that menu.');
+        return;
+      }
+      const [catRes, itemsRes] = await Promise.all([
+        fetch(`/api/restaurants/${slug}/menu/${menuId}/categories`),
+        fetch(`/api/restaurants/${slug}/menu/${menuId}/items`),
+      ]);
+      const catData = await catRes.json().catch(() => ({}));
+      const itemsData = await itemsRes.json().catch(() => ({}));
+      setCategories(catData.categories || []);
+      setItems(normalizeMenuItems(itemsData.items || []));
+      if (data.categories?.[0]?.id) setActiveCategory(data.categories[0].id);
+      setImportOpen(false);
+      setImportText('');
+      showSuccess(
+        `${data.items_created} dish${data.items_created === 1 ? '' : 'es'} imported across ${data.categories_created} categor${data.categories_created === 1 ? 'y' : 'ies'}.`
+      );
+    } catch {
+      showError('Network error — import failed.');
+    } finally {
+      setImportBusy(false);
+    }
+  }
 
   async function createCategory() {
     if (!menuId || !newCategoryName.trim()) return;
@@ -349,6 +572,9 @@ export default function MenuEditorPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => setImportOpen(true)} className="btn-outline btn-sm">
+              <FileText className="h-3.5 w-3.5" /> Import menu
+            </button>
             <Link href={`/m/${slug}`} target="_blank" className="btn-outline btn-sm">
               <ExternalLink className="h-3.5 w-3.5" /> View live menu
             </Link>
@@ -479,7 +705,7 @@ export default function MenuEditorPage() {
                 <div>
                   <label htmlFor="item-price" className="label">Price</label>
                   <div className="relative">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/35">$</span>
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/35">{currencySymbol(currency)}</span>
                     <input
                       id="item-price"
                       type="number"
@@ -604,18 +830,26 @@ export default function MenuEditorPage() {
                       }`}
                       style={{ animationDelay: `${Math.min(idx * 40, 240)}ms` }}
                     >
-                      <span
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[1.2rem] text-[1.7rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]"
-                        style={{ background: TILE_GRADIENTS[hashString(item.name) % TILE_GRADIENTS.length] }}
-                      >
-                        <span className="font-serif text-[1.9rem] italic leading-none text-white/95">{dishInitial(item.name)}</span>
-                      </span>
+                      {item.photo_url ? (
+                        <img
+                          src={item.photo_url}
+                          alt=""
+                          className="h-14 w-14 shrink-0 rounded-[1.2rem] object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[1.2rem] text-[1.7rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]"
+                          style={{ background: TILE_GRADIENTS[hashString(item.name) % TILE_GRADIENTS.length] }}
+                        >
+                          <span className="font-serif text-[1.9rem] italic leading-none text-white/95">{dishInitial(item.name)}</span>
+                        </span>
+                      )}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-[15px] font-bold leading-tight tracking-[-0.01em]">{item.name}</h3>
-                          <span className="rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-bold text-lime">
-                            ${Number(item.price).toFixed(2)}
+                          <span className="rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-bold text-lime" dir="ltr">
+                            {formatMoney(Number(item.price), currency)}
                           </span>
                           {item.is_featured && (
                             <span className="chip chip-glass chip-mono text-ink/60">
@@ -637,7 +871,51 @@ export default function MenuEditorPage() {
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end">
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => openEdit(item)}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/50 ring-1 ring-ink/[0.07] transition hover:bg-ink hover:text-lime active:scale-95"
+                            aria-label={`Edit ${item.name}`}
+                            title="Edit dish"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleFeatured(item)}
+                            disabled={updatingId === item.id}
+                            aria-pressed={item.is_featured}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full ring-1 transition active:scale-95 disabled:opacity-50 ${
+                              item.is_featured
+                                ? 'bg-lime text-ink ring-ink/20'
+                                : 'bg-white/60 text-ink/50 ring-ink/[0.07] hover:bg-ink hover:text-lime'
+                            }`}
+                            aria-label={
+                              item.is_featured
+                                ? `Remove ${item.name} from chef's picks`
+                                : `Feature ${item.name}`
+                            }
+                            title={item.is_featured ? "Remove from chef's picks" : "Make chef's pick"}
+                          >
+                            <Star className={`h-4 w-4 ${item.is_featured ? 'fill-amber-400 text-amber-500' : ''}`} />
+                          </button>
+                          <button
+                            onClick={() => duplicateItem(item)}
+                            disabled={updatingId === item.id}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/50 ring-1 ring-ink/[0.07] transition hover:bg-ink hover:text-lime active:scale-95 disabled:opacity-50"
+                            aria-label={`Duplicate ${item.name}`}
+                            title="Duplicate dish"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => deleteItem(item.id)}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/45 ring-1 ring-ink/[0.07] transition hover:bg-coral hover:text-white active:scale-95"
+                            aria-label={`Delete ${item.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                         <button
                           onClick={() => toggleAvailability(item)}
                           disabled={updatingId === item.id}
@@ -651,13 +929,6 @@ export default function MenuEditorPage() {
                         >
                           {item.is_available ? <Check className="h-3 w-3" /> : null}
                           {item.is_available ? 'Available' : 'Hidden'}
-                        </button>
-                        <button
-                          onClick={() => deleteItem(item.id)}
-                          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/45 ring-1 ring-ink/[0.07] transition hover:bg-coral hover:text-white active:scale-95"
-                          aria-label={`Delete ${item.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </li>
@@ -713,7 +984,7 @@ export default function MenuEditorPage() {
                           <p className="truncate text-[11px] font-bold leading-tight">{item.name}</p>
                           {item.description && <p className="truncate text-[9px] text-ink/45">{item.description}</p>}
                         </div>
-                        <span className="text-[11px] font-bold">${Number(item.price).toFixed(2)}</span>
+                        <span className="text-[11px] font-bold" dir="ltr">{formatMoney(Number(item.price), currency)}</span>
                       </div>
                     ))}
                     {previewCategory && items.filter(i => i.category_id === previewCategory.id).length === 0 && (
@@ -738,6 +1009,302 @@ export default function MenuEditorPage() {
           </aside>
         </div>
       </div>
+
+      {/* Edit dish modal */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/55 backdrop-blur-sm sm:items-center sm:p-4">
+          <div
+            className="absolute inset-0"
+            onClick={() => setEditingItem(null)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit ${editingItem.name}`}
+            className="card animate-sheet-up relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  {currentCategory?.name || 'Menu'}
+                </p>
+                <h2 className="mt-1 flex items-center gap-2 text-2xl font-bold tracking-[-0.03em]">
+                  Edit <span className="serif-italic font-normal">dish.</span>
+                </h2>
+              </div>
+              <button
+                onClick={() => setEditingItem(null)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-paper"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-[1fr_140px]">
+              <div>
+                <label htmlFor="edit-name" className="label">Dish name</label>
+                <input
+                  id="edit-name"
+                  type="text"
+                  value={editForm.name}
+                  onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+                  maxLength={120}
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-price" className="label">Price</label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/35">
+                    {currencySymbol(currency)}
+                  </span>
+                  <input
+                    id="edit-price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editForm.price}
+                    onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))}
+                    className="input-field !pl-9"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3.5">
+              <label htmlFor="edit-desc" className="label">
+                Description{' '}
+                <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+              </label>
+              <textarea
+                id="edit-desc"
+                value={editForm.description}
+                onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))}
+                rows={2}
+                maxLength={600}
+                className="input-field resize-none"
+              />
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label htmlFor="edit-allergens" className="label">
+                  Allergens{' '}
+                  <span className="normal-case tracking-normal text-ink/35">(comma-separated)</span>
+                </label>
+                <input
+                  id="edit-allergens"
+                  type="text"
+                  value={editForm.allergens}
+                  onChange={e => setEditForm(f => ({ ...f, allergens: e.target.value }))}
+                  placeholder="gluten, dairy, nuts"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-dietary" className="label">
+                  Dietary tags{' '}
+                  <span className="normal-case tracking-normal text-ink/35">(comma-separated)</span>
+                </label>
+                <input
+                  id="edit-dietary"
+                  type="text"
+                  value={editForm.dietary}
+                  onChange={e => setEditForm(f => ({ ...f, dietary: e.target.value }))}
+                  placeholder="vegetarian, vegan, gluten-free"
+                  className="input-field"
+                />
+              </div>
+            </div>
+
+            <div className="mt-3.5">
+              <label htmlFor="edit-photo" className="label">
+                Photo URL{' '}
+                <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+              </label>
+              <input
+                id="edit-photo"
+                type="url"
+                inputMode="url"
+                value={editForm.photo_url}
+                onChange={e => setEditForm(f => ({ ...f, photo_url: e.target.value }))}
+                placeholder="https://…"
+                className="input-field"
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setEditForm(f => ({ ...f, is_featured: !f.is_featured }))}
+                aria-pressed={editForm.is_featured}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 text-[12.5px] font-semibold transition active:scale-[0.98] ${
+                  editForm.is_featured
+                    ? 'bg-lime text-ink ring-1 ring-ink/30'
+                    : 'bg-white/60 text-ink/60 ring-1 ring-ink/10 hover:bg-white'
+                }`}
+              >
+                <Star className={`h-4 w-4 ${editForm.is_featured ? 'fill-amber-400 text-amber-500' : ''}`} />
+                Chef&apos;s pick
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditForm(f => ({ ...f, is_available: !f.is_available }))}
+                aria-pressed={editForm.is_available}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 text-[12.5px] font-semibold transition active:scale-[0.98] ${
+                  editForm.is_available
+                    ? 'bg-lime text-ink ring-1 ring-ink/30'
+                    : 'bg-white/60 text-ink/60 ring-1 ring-ink/10 hover:bg-white'
+                }`}
+              >
+                <Check className="h-4 w-4" />
+                {editForm.is_available ? 'Available' : 'Hidden / sold out'}
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+              <button
+                onClick={() => setEditingItem(null)}
+                className="btn-outline flex-1 justify-center py-3.5"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveEdit}
+                disabled={savingEdit}
+                className="btn-primary flex-1 justify-center py-3.5 disabled:opacity-60"
+              >
+                {savingEdit ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk import modal */}
+      {importOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/55 backdrop-blur-sm sm:items-center sm:p-4">
+          <div
+            className="absolute inset-0"
+            onClick={() => setImportOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import menu from text"
+            className="card animate-sheet-up relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[2.2rem] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  Bulk import
+                </p>
+                <h2 className="mt-1 text-2xl font-bold tracking-[-0.03em]">
+                  Paste it. <span className="serif-italic font-normal">We&apos;ll plate it.</span>
+                </h2>
+              </div>
+              <button
+                onClick={() => setImportOpen(false)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-paper"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-2 text-[13px] leading-relaxed text-ink/50">
+              Copy your menu from a doc, website, or notes app and paste it below. Category
+              headings on their own line, dishes with a price at the end, and descriptions on the
+              next line.
+            </p>
+
+            <div className="mt-4">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="import-text" className="label !mb-0">
+                  Your menu text
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setImportText(SAMPLE_MENU_TEXT)}
+                  className="text-[11.5px] font-semibold text-ink/50 underline decoration-ink/20 underline-offset-2 transition hover:text-ink"
+                >
+                  Load sample
+                </button>
+              </div>
+              <textarea
+                id="import-text"
+                value={importText}
+                onChange={e => setImportText(e.target.value)}
+                rows={8}
+                spellCheck={false}
+                placeholder={'Starters\nCrispy Calamari 11.50\nGolden squid, lemon aioli.\n\nMains\nTruffle Smash Burger 17.50\nDouble patty, aged cheddar.'}
+                className="input-field resize-y font-mono text-base leading-relaxed sm:text-[12.5px]"
+              />
+            </div>
+
+            {importText.trim().length > 0 && (
+              <div className="mt-3.5 rounded-2xl border border-ink/[0.07] bg-white/60 p-3.5 animate-fade-in-up">
+                {parsedImport.itemCount > 0 ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="chip chip-lime chip-mono !text-[10px]">
+                        {parsedImport.categories.length} categor
+                        {parsedImport.categories.length === 1 ? 'y' : 'ies'}
+                      </span>
+                      <span className="chip chip-ink chip-mono !text-[10px]">
+                        {parsedImport.itemCount} dish{parsedImport.itemCount === 1 ? '' : 'es'}
+                      </span>
+                      <span className="ms-auto text-[11px] text-ink/40">Preview</span>
+                    </div>
+                    <div className="no-scrollbar mt-2.5 max-h-36 space-y-2 overflow-y-auto pe-1">
+                      {parsedImport.categories.map(cat => (
+                        <div key={cat.name}>
+                          <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-ink/60">
+                            {cat.name}
+                          </p>
+                          <p className="mt-0.5 text-[12px] leading-relaxed text-ink/50">
+                            {cat.items
+                              .slice(0, 4)
+                              .map(it => `${it.name} · ${formatMoney(it.price, currency)}`)
+                              .join('  ·  ')}
+                            {cat.items.length > 4 ? `  ·  +${cat.items.length - 4} more` : ''}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[12.5px] leading-relaxed text-ink/50">
+                    No priced dishes found yet. Make sure each dish line ends with a price, like
+                    “Margherita Pizza 12.50”.
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+              <button
+                onClick={() => setImportOpen(false)}
+                className="btn-outline flex-1 justify-center py-3.5"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={runImport}
+                disabled={importBusy || parsedImport.itemCount === 0}
+                className="btn-primary flex-1 justify-center py-3.5 disabled:opacity-40"
+              >
+                {importBusy
+                  ? 'Importing…'
+                  : `Import ${parsedImport.itemCount || ''} dish${parsedImport.itemCount === 1 ? '' : 'es'}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
