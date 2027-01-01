@@ -12,6 +12,7 @@ export async function GET(
   await syncDatabase();
   try {
     const { menuId } = await params;
+    if (!canManageRestaurant(request, getRestaurantByMenuId(menuId))) return forbidden();
     const items = getAll('SELECT * FROM items WHERE menu_id = ? ORDER BY sort_order, created_at', [menuId]);
     return NextResponse.json({ items });
   } catch (error) {

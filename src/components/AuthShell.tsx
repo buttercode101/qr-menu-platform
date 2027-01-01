@@ -56,7 +56,7 @@ export default function AuthShell({
                 </>
               )}
             </h1>
-            <p className="mt-5 max-w-sm text-[15px] leading-relaxed text-white/55">
+            <p className="mt-5 max-w-sm text-[15px] leading-relaxed text-white/60">
               {isLogin
                 ? 'Sign in to sync your menus across devices. Totally optional — guest mode works forever.'
                 : 'An account is just a sync button for your menus. It claims anything you built as a guest and keeps it safe across devices.'}
@@ -87,7 +87,7 @@ export default function AuthShell({
               <p className="text-[13.5px] font-semibold text-white">
                 {isLogin ? 'Your menu missed you.' : 'Your menu is waiting.'}
               </p>
-              <p className="text-[11.5px] text-white/40">
+              <p className="text-[11.5px] text-white/60">
                 {isLogin ? 'Pick up right where you left off.' : 'Create an account or skip straight to building.'}
               </p>
             </div>
@@ -100,7 +100,7 @@ export default function AuthShell({
             <Logo size="sm" />
             <Link
               href="/"
-              className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink/55 transition hover:bg-ink/5 hover:text-ink"
+              className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink/60 transition hover:bg-ink/5 hover:text-ink"
             >
               ← Home
             </Link>

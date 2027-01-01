@@ -64,7 +64,7 @@ const STATUS_STYLE: Record<string, string> = {
   PENDING: 'bg-amber-100 text-amber-800',
   PREPARING: 'bg-violet-soft text-[#4a3bd6]',
   COMPLETED: 'bg-lime text-ink',
-  CANCELLED: 'bg-coral-soft text-[#c53c1f]',
+  CANCELLED: 'bg-coral-soft text-[#b13217]',
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -163,7 +163,7 @@ export default function OrdersPage() {
   }, [slug]);
 
   useEffect(() => {
-    knownIds.current = null;
+    knownIds.current = null; // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOrders();
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') loadOrders(true);
@@ -342,7 +342,7 @@ export default function OrdersPage() {
             <h1 className="mt-2 text-[clamp(2.2rem,5vw,3.4rem)] font-bold leading-none tracking-[-0.045em]">
               Order <span className="serif-italic font-normal">up.</span>
             </h1>
-            <p className="mt-2 text-sm text-ink/50">
+            <p className="mt-2 text-sm text-ink/60">
               New tickets land here automatically. Accept, cook, complete — done.
             </p>
           </div>
@@ -400,7 +400,7 @@ export default function OrdersPage() {
                               ? 'Bill requested'
                               : 'Waiter requested'}
                         </p>
-                        <p className="mt-0.5 truncate text-[11.5px] text-white/50">
+                        <p className="mt-0.5 truncate text-[11.5px] text-white/60">
                           {isBill ? 'Guest asked for the bill' : 'Guest is calling a waiter'} ·{' '}
                           {formatTime(req.created_at)}
                         </p>
@@ -423,23 +423,23 @@ export default function OrdersPage() {
         {/* Stats */}
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="card rounded-[1.6rem] p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Waiting</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">Waiting</p>
             <p className="mt-2 text-[clamp(1.6rem,7vw,2rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{pending}</p>
-            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/40">
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/60">
               <Clock className="h-3 w-3" /> Needs accepting
             </p>
           </div>
           <div className="card rounded-[1.6rem] p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">In the kitchen</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">In the kitchen</p>
             <p className="mt-2 text-[clamp(1.6rem,7vw,2rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{preparing}</p>
-            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/40">
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/60">
               <ChefHat className="h-3 w-3" /> Being prepared
             </p>
           </div>
           <div className="card rounded-[1.6rem] p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Served</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">Served</p>
             <p className="mt-2 text-[clamp(1.6rem,7vw,2rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{completed}</p>
-            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/40">
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-ink/60">
               <CircleCheck className="h-3 w-3" /> Completed orders
             </p>
           </div>
@@ -449,14 +449,14 @@ export default function OrdersPage() {
               className="absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-70 blur-2xl"
               style={{ background: 'radial-gradient(circle, #c9f24d55, transparent 70%)' }}
             />
-            <p className="relative font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">Revenue</p>
+            <p className="relative font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">Revenue</p>
             <p
               className="relative mt-2 break-words text-[clamp(1.15rem,5.2vw,1.9rem)] font-bold leading-none tracking-[-0.04em] text-lime tabular-nums"
               dir="ltr"
             >
               {formatMoney(revenue, currency)}
             </p>
-            <p className="relative mt-1.5 flex items-center gap-1 text-[11px] text-white/40">
+            <p className="relative mt-1.5 flex items-center gap-1 text-[11px] text-white/60">
               <TrendingUp className="h-3 w-3" /> From completed orders
             </p>
           </div>
@@ -479,7 +479,7 @@ export default function OrdersPage() {
                 {f.label}
                 <span
                   className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-                    active ? 'bg-lime text-ink' : 'bg-ink/[0.06] text-ink/50'
+                    active ? 'bg-lime text-ink' : 'bg-ink/[0.06] text-ink/60'
                   }`}
                 >
                   {counts[f.id] || 0}
@@ -498,7 +498,7 @@ export default function OrdersPage() {
             <p className="mt-4 text-xl font-bold tracking-tight">
               {filter === 'ALL' ? 'No orders yet.' : `No ${STATUS_LABEL[filter]?.toLowerCase()} orders.`}
             </p>
-            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink/50">
+            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink/60">
               {filter === 'ALL'
                 ? 'Share your QR code or live menu link — the first ticket will pop up right here.'
                 : 'Try another filter or check back in a moment.'}
@@ -535,7 +535,7 @@ export default function OrdersPage() {
                         <p className="truncate text-[15px] font-bold leading-tight tracking-[-0.01em]">
                           {order.customer_name || 'Guest'}
                         </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[11.5px] text-ink/50">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[11.5px] text-ink/60">
                           <TypeIcon className="h-3 w-3 shrink-0" />
                           <span>
                             {type.label}
@@ -552,17 +552,17 @@ export default function OrdersPage() {
 
                   <div className="mt-4 flex items-end justify-between gap-3 rounded-[1.3rem] bg-ink/[0.035] px-4 py-3">
                     <div>
-                      <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/40">Total</p>
+                      <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/60">Total</p>
                       <p className="mt-0.5 text-2xl font-bold leading-none tracking-[-0.03em]" dir="ltr">
                         {formatMoney(order.total_amount || 0, currency)}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/40">Placed</p>
+                      <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/60">Placed</p>
                       <p className="mt-0.5 text-[12.5px] font-medium text-ink/60">{formatTime(order.created_at)}</p>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/40">Items</p>
+                      <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/60">Items</p>
                       <p className="mt-0.5 text-[12.5px] font-medium text-ink/60">{order.item_count ?? '—'}</p>
                     </div>
                   </div>
@@ -576,13 +576,13 @@ export default function OrdersPage() {
                             <span className="min-w-0 break-words">
                               {line.name}
                               {line.notes ? (
-                                <span className="mt-0.5 block text-[11px] italic text-ink/45">
+                                <span className="mt-0.5 block text-[11px] italic text-ink/60">
                                   “{line.notes}”
                                 </span>
                               ) : null}
                             </span>
                           </span>
-                          <span className="shrink-0 font-medium tabular-nums text-ink/55" dir="ltr">
+                          <span className="shrink-0 font-medium tabular-nums text-ink/60" dir="ltr">
                             {formatMoney(line.unit_price * line.quantity, currency)}
                           </span>
                         </li>
@@ -591,7 +591,7 @@ export default function OrdersPage() {
                   )}
 
                   {order.notes && (
-                    <p className="mt-2.5 line-clamp-2 rounded-2xl border border-dashed border-ink/10 px-3 py-2 text-[11.5px] leading-snug text-ink/50">
+                    <p className="mt-2.5 line-clamp-2 rounded-2xl border border-dashed border-ink/10 px-3 py-2 text-[11.5px] leading-snug text-ink/60">
                       {order.notes}
                     </p>
                   )}
@@ -609,7 +609,7 @@ export default function OrdersPage() {
                         <button
                           onClick={() => updateStatus(order, 'CANCELLED')}
                           disabled={busy}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/50 transition hover:bg-coral hover:text-white active:scale-95 disabled:opacity-50"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/60 transition hover:bg-coral hover:text-white active:scale-95 disabled:opacity-50"
                           aria-label={`Cancel order ${order.order_number}`}
                         >
                           <X className="h-4 w-4" />
@@ -626,14 +626,14 @@ export default function OrdersPage() {
                       </button>
                     )}
                     {(order.status === 'COMPLETED' || order.status === 'CANCELLED') && (
-                      <span className="flex flex-1 items-center gap-1.5 py-2 text-[11.5px] text-ink/35">
+                      <span className="flex flex-1 items-center gap-1.5 py-2 text-[11.5px] text-ink/60">
                         <Receipt className="h-3.5 w-3.5" />
                         {order.status === 'COMPLETED' ? 'Served — nice work.' : 'Cancelled.'}
                       </span>
                     )}
                     <button
                       onClick={() => setPrintOrder(order)}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/50 transition hover:bg-ink hover:text-paper active:scale-95"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/60 transition hover:bg-ink hover:text-paper active:scale-95"
                       aria-label={`Print kitchen ticket #${order.order_number}`}
                       title="Print kitchen ticket"
                     >

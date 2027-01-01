@@ -3,9 +3,34 @@ import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { canManageRestaurant, forbidden } from '@/lib/ownership';
 import { isTemplateId } from '@/lib/templates';
 
-const PUBLIC_COLUMNS = `id, name, slug, description, address, city, state, zip, phone, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
+const PUBLIC_COLUMNS = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
 const CURRENCY_CODES = ['USD','EUR','GBP','CAD','AUD','INR','AED','SAR','QAR','PKR','BDT','JPY','CNY','KRW','SGD','MYR','IDR','TRY','BRL','MXN','NGN','ZAR','KES','EGP','CHF','SEK','NZD'];
 const LANG_CODES = ['en','es','fr','de','it','pt','ar','zh','ja','hi','tr','nl'];
+
+type RestaurantRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  phone: string | null;
+  user_id: string;
+  email: string | null;
+  website: string | null;
+  logo_url: string | null;
+  hero_image_url: string | null;
+  currency: string;
+  languages: string;
+  primary_language: string;
+  google_review_url: string | null;
+  accepting_orders: number;
+  template: string;
+  created_at: string;
+  updated_at: string;
+};
 
 // GET /api/restaurants/[slug] - public restaurant profile (never exposes owner credentials)
 export async function GET(
@@ -16,7 +41,10 @@ export async function GET(
   const { slug } = await params;
 
   try {
-    const restaurant = get<any>(`SELECT ${PUBLIC_COLUMNS} FROM restaurants WHERE slug = ?`, [slug]);
+    const restaurant = get<RestaurantRow>(
+      `SELECT ${PUBLIC_COLUMNS} FROM restaurants WHERE slug = ?`,
+      [slug]
+    );
     if (!restaurant) {
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     }
@@ -116,7 +144,7 @@ export async function PATCH(
     run(`UPDATE restaurants SET ${fields.join(', ')} WHERE id = ?`, [...values, ownerRow.id]);
     await persistDatabase();
 
-    const restaurant = get<any>(`SELECT ${PUBLIC_COLUMNS} FROM restaurants WHERE id = ?`, [ownerRow.id]);
+    const restaurant = get<RestaurantRow>(`SELECT ${PUBLIC_COLUMNS} FROM restaurants WHERE id = ?`, [ownerRow.id]);
     return NextResponse.json({ restaurant });
   } catch (error) {
     console.error('Error updating restaurant:', error);

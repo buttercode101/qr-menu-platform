@@ -92,18 +92,18 @@ export default function SettingsPage() {
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [origin, setOrigin] = useState('');
-  const [soundOn, setSoundOn] = useState(true);
-
-  useEffect(() => {
-    setOrigin(window.location.origin);
+  const [origin] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return window.location.origin;
+  });
+  const [soundOn, setSoundOn] = useState<boolean>(() => {
     try {
-      const stored = localStorage.getItem('qr_order_sound');
-      if (stored === '0') setSoundOn(false);
+      if (typeof window === 'undefined') return true;
+      return localStorage.getItem('qr_order_sound') !== '0';
     } catch {
-      // ignore
+      return true;
     }
-  }, []);
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -294,9 +294,9 @@ export default function SettingsPage() {
                 <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Restaurant settings
               </p>
               <h1 className="mt-2 text-[clamp(2rem,4.5vw,3rem)] font-bold leading-none tracking-[-0.045em]">
-                Make it <span className="serif-italic font-normal text-ink/40">yours.</span>
+                Make it <span className="serif-italic font-normal text-ink/60">yours.</span>
               </h1>
-              <p className="mt-2 max-w-md text-sm text-ink/50">
+              <p className="mt-2 max-w-md text-sm text-ink/60">
                 Currency, languages, ordering status and guest details — all in one place.
               </p>
             </div>
@@ -315,11 +315,11 @@ export default function SettingsPage() {
             <section className="card rounded-[2rem] p-5 sm:p-6">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                     Live ordering
                   </p>
                   <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">Accepting orders</h2>
-                  <p className="mt-1 max-w-sm text-[12.5px] leading-relaxed text-ink/50">
+                  <p className="mt-1 max-w-sm text-[12.5px] leading-relaxed text-ink/60">
                     Pause online ordering during a rush or between services — guests can still
                     browse your menu.
                   </p>
@@ -338,7 +338,7 @@ export default function SettingsPage() {
                     className={`absolute top-1 flex h-6 w-6 items-center justify-center rounded-full transition-all ${
                       form.accepting_orders
                         ? 'start-7 bg-lime text-ink'
-                        : 'start-1 bg-white text-ink/40'
+                        : 'start-1 bg-white text-ink/60'
                     }`}
                   >
                     {form.accepting_orders ? (
@@ -354,13 +354,13 @@ export default function SettingsPage() {
                   className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[12px] font-semibold transition active:scale-95 ${
                     soundOn
                       ? 'border-ink/10 bg-white/60 text-ink/65 hover:bg-white'
-                      : 'border-coral/30 bg-coral-soft text-[#c53c1f]'
+                      : 'border-coral/30 bg-coral-soft text-[#b13217]'
                   }`}
                 >
                   {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                   {soundOn ? 'New order sound on' : 'New order sound off'}
                 </button>
-                <span className="text-[11.5px] text-ink/40">
+                <span className="text-[11.5px] text-ink/60">
                   Plays a chime in your dashboard when a ticket arrives.
                 </span>
               </div>
@@ -374,7 +374,7 @@ export default function SettingsPage() {
                     <Palette className="h-4 w-4" />
                   </span>
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                       Menu design
                     </p>
                     <h2 className="text-xl font-bold tracking-[-0.02em]">
@@ -390,7 +390,7 @@ export default function SettingsPage() {
                   Preview live <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-ink/50">
+              <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-ink/60">
                 Six art-directed themes built for real restaurants — each one restyles the hero,
                 cards, typography and accents on your public menu. Switch anytime, no rebuild.
               </p>
@@ -465,15 +465,15 @@ export default function SettingsPage() {
                             ))}
                           </span>
                         </div>
-                        <p className="mt-0.5 line-clamp-1 text-[10.5px] text-ink/45">{tpl.tagline}</p>
+                        <p className="mt-0.5 line-clamp-1 text-[10.5px] text-ink/60">{tpl.tagline}</p>
                       </div>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 text-[11.5px] text-ink/55">
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-ink/45" />
+              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-ink/[0.04] px-3.5 py-2.5 text-[11.5px] text-ink/60">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-ink/60" />
                 <span>
                   Selected: <strong className="font-semibold text-ink">{MENU_TEMPLATES.find(t => t.id === form.template)?.name}</strong>.
                   Save changes to publish it to every QR code.
@@ -488,7 +488,7 @@ export default function SettingsPage() {
                   <Store className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                     Guest-facing
                   </p>
                   <h2 className="text-xl font-bold tracking-[-0.02em]">Restaurant profile</h2>
@@ -511,7 +511,7 @@ export default function SettingsPage() {
                 <div>
                   <label htmlFor="set-desc" className="label">
                     Short description{' '}
-                    <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                    <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                   </label>
                   <textarea
                     id="set-desc"
@@ -526,7 +526,7 @@ export default function SettingsPage() {
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
                     <label htmlFor="set-phone" className="label">
-                      Phone <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                      Phone <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                     </label>
                     <input
                       id="set-phone"
@@ -540,7 +540,7 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label htmlFor="set-email" className="label">
-                      Email <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                      Email <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                     </label>
                     <input
                       id="set-email"
@@ -555,7 +555,7 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <label htmlFor="set-address" className="label">
-                    Address <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                    Address <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                   </label>
                   <input
                     id="set-address"
@@ -608,7 +608,7 @@ export default function SettingsPage() {
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
                     <label htmlFor="set-logo" className="label">
-                      Logo URL <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                      Logo URL <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                     </label>
                     <input
                       id="set-logo"
@@ -621,7 +621,7 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label htmlFor="set-website" className="label">
-                      Website <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                      Website <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                     </label>
                     <input
                       id="set-website"
@@ -636,7 +636,7 @@ export default function SettingsPage() {
                 <div>
                   <label htmlFor="set-hero" className="label">
                     Cover image URL{' '}
-                    <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                    <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                   </label>
                   <input
                     id="set-hero"
@@ -646,7 +646,7 @@ export default function SettingsPage() {
                     placeholder="https://…"
                     className={inputCls}
                   />
-                  <p className="mt-1.5 text-[11px] text-ink/40">
+                  <p className="mt-1.5 text-[11px] text-ink/60">
                     A wide, moody photo works best — it sits behind your restaurant name.
                   </p>
                 </div>
@@ -660,7 +660,7 @@ export default function SettingsPage() {
                   <Coins className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                     Menu experience
                   </p>
                   <h2 className="text-xl font-bold tracking-[-0.02em]">Currency &amp; languages</h2>
@@ -682,7 +682,7 @@ export default function SettingsPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1.5 text-[11px] text-ink/40">
+                  <p className="mt-1.5 text-[11px] text-ink/60">
                     Prices on your menu and orders display in this currency.
                   </p>
                 </div>
@@ -700,7 +700,7 @@ export default function SettingsPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1.5 text-[11px] text-ink/40">
+                  <p className="mt-1.5 text-[11px] text-ink/60">
                     The first language guests see when they open your menu.
                   </p>
                 </div>
@@ -738,7 +738,7 @@ export default function SettingsPage() {
                     );
                   })}
                 </div>
-                <p className="mt-2.5 text-[11px] leading-relaxed text-ink/40">
+                <p className="mt-2.5 text-[11px] leading-relaxed text-ink/60">
                   Guests get a language switcher with fully translated menu controls. Dish names
                   and descriptions fall back to your primary language unless translated.
                 </p>
@@ -747,18 +747,18 @@ export default function SettingsPage() {
 
             {/* Google reviews */}
             <section className="card rounded-[2rem] p-5 sm:p-6">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                 Reputation
               </p>
               <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">Google reviews</h2>
-              <p className="mt-1 max-w-lg text-[12.5px] leading-relaxed text-ink/50">
+              <p className="mt-1 max-w-lg text-[12.5px] leading-relaxed text-ink/60">
                 Add your Google review link and guests will see a one-tap “Rate us on Google”
                 button on your menu and after they order.
               </p>
               <div className="mt-4">
                 <label htmlFor="set-review" className="label">
                   Google review link{' '}
-                  <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                  <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                 </label>
                 <input
                   id="set-review"
@@ -769,7 +769,7 @@ export default function SettingsPage() {
                   placeholder="https://g.page/r/…/review"
                   className={inputCls}
                 />
-                <p className="mt-1.5 text-[11px] text-ink/40">
+                <p className="mt-1.5 text-[11px] text-ink/60">
                   Tip: search your restaurant on Google Maps → Share → Write a review → copy link.
                 </p>
               </div>
@@ -786,13 +786,13 @@ export default function SettingsPage() {
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-ink">
                   <KeyRound className="h-4 w-4" />
                 </span>
-                <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/45">
+                <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">
                   No account needed
                 </p>
                 <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">
                   Your <span className="serif-italic font-normal text-lime">recovery link.</span>
                 </h2>
-                <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-white/55">
+                <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-white/60">
                   You&apos;re using guest mode — no signup, no password. Save this private link
                   somewhere safe (notes app, password manager). Opening it on another device or
                   after clearing cookies restores full access to your menus.
@@ -829,7 +829,7 @@ export default function SettingsPage() {
                         </a>
                       </div>
                     </div>
-                    <p className="mt-2.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/30">
+                    <p className="mt-2.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/60">
                       Keep it private — anyone with this link can edit your menus.
                     </p>
                   </>
@@ -844,7 +844,7 @@ export default function SettingsPage() {
             </section>
 
             <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[11.5px] text-ink/40">
+              <p className="text-[11.5px] text-ink/60">
                 {savedAt ? 'All changes saved.' : 'Changes go live the moment you save.'}
               </p>
               <button type="submit" disabled={saving} className="btn-primary justify-center py-3.5 disabled:opacity-60 sm:min-w-[180px]">

@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Logo, { LogoMark } from '@/components/Logo';
+import Logo from '@/components/Logo';
 import { formatMoney } from '@/lib/format';
 import { playOrderChime, unlockAudio } from '@/lib/sound';
 import { showSuccess, showError } from '@/lib/toast';
@@ -62,7 +62,7 @@ const STATUS_STYLE: Record<string, string> = {
   PENDING: 'bg-amber-100 text-amber-800',
   PREPARING: 'bg-violet-soft text-[#4a3bd6]',
   COMPLETED: 'bg-lime text-ink',
-  CANCELLED: 'bg-coral-soft text-[#c53c1f]',
+  CANCELLED: 'bg-coral-soft text-[#b13217]',
 };
 
 function greeting() {
@@ -93,7 +93,7 @@ function parseOrderDate(value: string): Date | null {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<{ id: string; email: string; name: string | null } | null>(null);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
@@ -101,7 +101,14 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [togglingOrders, setTogglingOrders] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
+  const [soundOn, setSoundOn] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return true;
+      return localStorage.getItem('qr_order_sound') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const soundOnRef = useRef(true);
   const knownOrderIds = useRef<Set<string> | null>(null);
 
@@ -109,7 +116,6 @@ export default function DashboardPage() {
   useEffect(() => {
     try {
       const on = localStorage.getItem('qr_order_sound') !== '0';
-      setSoundOn(on);
       soundOnRef.current = on;
     } catch {
       // ignore
@@ -162,7 +168,6 @@ export default function DashboardPage() {
     const slug = selectedRestaurant.slug;
     let cancelled = false;
     knownOrderIds.current = null;
-    setOrders([]);
 
     async function loadOrders() {
       try {
@@ -412,7 +417,7 @@ export default function DashboardPage() {
             {/* Restaurant switcher */}
             {selectedRestaurant && (
               <div className="relative mt-7">
-                <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-white/35">Your restaurant</p>
+                <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-white/60">Your restaurant</p>
                 <button
                   onClick={() => setSwitcherOpen(v => !v)}
                   className="mt-2 flex w-full items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.06] p-2.5 text-left transition hover:bg-white/[0.1]"
@@ -422,9 +427,9 @@ export default function DashboardPage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-semibold leading-tight">{selectedRestaurant.name}</span>
-                    <span className="block truncate text-[10px] text-white/40">/{selectedRestaurant.slug}</span>
+                    <span className="block truncate text-[10px] text-white/60">/{selectedRestaurant.slug}</span>
                   </span>
-                  <ChevronDown className={`h-4 w-4 text-white/40 transition ${switcherOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`h-4 w-4 text-white/60 transition ${switcherOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {switcherOpen && restaurants.length > 1 && (
                   <div className="glass absolute left-0 right-0 top-full z-20 mt-2 rounded-2xl p-1.5 text-ink animate-in">
@@ -479,7 +484,7 @@ export default function DashboardPage() {
 
             <Link
               href="/dashboard/onboarding"
-              className="relative mt-4 flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/15 px-3 py-2.5 text-[12px] font-medium text-white/50 transition hover:border-lime/60 hover:text-lime"
+              className="relative mt-4 flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/15 px-3 py-2.5 text-[12px] font-medium text-white/60 transition hover:border-lime/60 hover:text-lime"
             >
               <Plus className="h-3.5 w-3.5" /> New restaurant
             </Link>
@@ -489,7 +494,7 @@ export default function DashboardPage() {
                 {user ? (
                   <>
                     <p className="truncate text-[13px] font-semibold">{user.name || user.email}</p>
-                    <p className="mt-0.5 truncate text-[10px] text-white/40">{user.email}</p>
+                    <p className="mt-0.5 truncate text-[10px] text-white/60">{user.email}</p>
                     <button
                       onClick={handleSignOut}
                       className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-white/10 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white hover:text-ink"
@@ -502,7 +507,7 @@ export default function DashboardPage() {
                     <p className="flex items-center gap-1.5 text-[12px] font-semibold text-lime">
                       <span className="h-1.5 w-1.5 rounded-full bg-lime animate-pulse-dot" /> Guest mode
                     </p>
-                    <p className="mt-1 text-[10.5px] leading-relaxed text-white/40">
+                    <p className="mt-1 text-[10.5px] leading-relaxed text-white/60">
                       No account needed. This browser remembers your menus.
                     </p>
                     <Link
@@ -521,7 +526,7 @@ export default function DashboardPage() {
         {/* Main */}
         <main className="min-w-0 flex-1 pb-24">
           {error && (
-            <div className="mb-5 flex items-center gap-2 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]">
+            <div className="mb-5 flex items-center gap-2 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]">
               {error}
             </div>
           )}
@@ -544,7 +549,7 @@ export default function DashboardPage() {
                     <br />
                     <span className="serif-italic font-normal text-lime">one name away.</span>
                   </h1>
-                  <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/55">
+                  <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/60">
                     No signup, no credit card, no 12-step wizard. Tell us what your restaurant is
                     called and start plating your menu.
                   </p>
@@ -556,7 +561,7 @@ export default function DashboardPage() {
                       Back to site
                     </Link>
                   </div>
-                  <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
+                  <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">
                     No account · No card · Free forever
                   </p>
                 </div>
@@ -573,7 +578,7 @@ export default function DashboardPage() {
                       <f.icon className="h-5 w-5" />
                     </span>
                     <h3 className="mt-4 text-lg font-bold tracking-tight">{f.title}</h3>
-                    <p className="mt-1 text-[13px] leading-relaxed text-ink/55">{f.body}</p>
+                    <p className="mt-1 text-[13px] leading-relaxed text-ink/60">{f.body}</p>
                   </div>
                 ))}
               </div>
@@ -610,9 +615,9 @@ export default function DashboardPage() {
                     </p>
                     <h1 className="mt-2 text-[clamp(1.9rem,4.5vw,2.8rem)] font-bold leading-[1.02] tracking-[-0.04em]">
                       {selectedRestaurant.name}
-                      <span className="serif-italic font-normal text-ink/40"> dashboard.</span>
+                      <span className="serif-italic font-normal text-ink/60"> dashboard.</span>
                     </h1>
-                    <p className="mt-1.5 text-sm text-ink/50">
+                    <p className="mt-1.5 text-sm text-ink/60">
                       {selectedRestaurant.city ? `${selectedRestaurant.city} · ` : ''}
                       Here&apos;s what&apos;s cooking today.
                     </p>
@@ -624,7 +629,7 @@ export default function DashboardPage() {
                       className={`btn-sm inline-flex items-center gap-2 rounded-full border px-3.5 transition active:scale-95 disabled:opacity-60 ${
                         acceptingOrders
                           ? 'border-ink/10 bg-white/60 text-ink/70 hover:bg-white'
-                          : 'border-coral/30 bg-coral-soft text-[#c53c1f]'
+                          : 'border-coral/30 bg-coral-soft text-[#b13217]'
                       }`}
                       title={acceptingOrders ? 'Pause new orders' : 'Resume new orders'}
                     >
@@ -681,35 +686,35 @@ export default function DashboardPage() {
                 <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4 lg:gap-4">
                   <div className="card card-hover rounded-[1.7rem] p-5">
                     <div className="flex items-center justify-between">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Total orders</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">Total orders</p>
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink/[0.06]">
                         <Receipt className="h-4 w-4" />
                       </span>
                     </div>
                     <p className="mt-3 text-[clamp(1.8rem,7.5vw,2.4rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{orders.length}</p>
-                    <p className="mt-2 text-[11.5px] text-ink/45">All time</p>
+                    <p className="mt-2 text-[11.5px] text-ink/60">All time</p>
                   </div>
 
                   <div className="card card-hover rounded-[1.7rem] p-5">
                     <div className="flex items-center justify-between">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Pending</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">Pending</p>
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100">
                         <Clock className="h-4 w-4 text-amber-700" />
                       </span>
                     </div>
                     <p className="mt-3 text-[clamp(1.8rem,7.5vw,2.4rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{pending}</p>
-                    <p className="mt-2 text-[11.5px] text-ink/45">{pending > 0 ? 'Waiting for you' : 'All caught up'}</p>
+                    <p className="mt-2 text-[11.5px] text-ink/60">{pending > 0 ? 'Waiting for you' : 'All caught up'}</p>
                   </div>
 
                   <div className="card card-hover rounded-[1.7rem] p-5">
                     <div className="flex items-center justify-between">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">Completed</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">Completed</p>
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lime">
                         <CircleCheck className="h-4 w-4 text-ink" />
                       </span>
                     </div>
                     <p className="mt-3 text-[clamp(1.8rem,7.5vw,2.4rem)] font-bold leading-none tracking-[-0.04em] tabular-nums">{completedOrders.length}</p>
-                    <p className="mt-2 text-[11.5px] text-ink/45">Orders served</p>
+                    <p className="mt-2 text-[11.5px] text-ink/60">Orders served</p>
                   </div>
 
                   <div className="glass-dark sheen card-hover relative overflow-hidden rounded-[1.7rem] p-5">
@@ -719,7 +724,7 @@ export default function DashboardPage() {
                       style={{ background: 'radial-gradient(circle, #c9f24d55, transparent 70%)' }}
                     />
                     <div className="relative flex items-center justify-between">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">Revenue</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">Revenue</p>
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lime text-ink">
                         <TrendingUp className="h-4 w-4" />
                       </span>
@@ -730,7 +735,7 @@ export default function DashboardPage() {
                     >
                       {money(revenue)}
                     </p>
-                    <p className="relative mt-2 text-[11.5px] text-white/40">From completed orders</p>
+                    <p className="relative mt-2 text-[11.5px] text-white/60">From completed orders</p>
                   </div>
                 </div>
 
@@ -783,7 +788,7 @@ export default function DashboardPage() {
                         <h3 className="text-[1.7rem] font-bold leading-[1.02] tracking-[-0.035em] text-white">
                           QR <span className="serif-italic font-normal text-lime">codes.</span>
                         </h3>
-                        <p className="mt-1.5 max-w-[240px] text-[13px] leading-relaxed text-white/50">
+                        <p className="mt-1.5 max-w-[240px] text-[13px] leading-relaxed text-white/60">
                           Six modes, instant download, print-ready. Put your menu on every table.
                         </p>
                       </div>
@@ -808,7 +813,7 @@ export default function DashboardPage() {
                         <h3 className="text-[1.7rem] font-bold leading-[1.02] tracking-[-0.035em]">
                           Live <span className="serif-italic font-normal">menu.</span>
                         </h3>
-                        <p className="mt-1.5 text-[13px] leading-relaxed text-ink/55">
+                        <p className="mt-1.5 text-[13px] leading-relaxed text-ink/60">
                           See exactly what your customers see.
                         </p>
                       </div>
@@ -821,7 +826,7 @@ export default function DashboardPage() {
                   <div className="card rounded-[2rem] p-5 sm:p-6 lg:col-span-7">
                     <div className="flex flex-wrap items-end justify-between gap-2">
                       <div>
-                        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                           Last 7 days
                         </p>
                         <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">
@@ -832,7 +837,7 @@ export default function DashboardPage() {
                         <p className="text-xl font-bold tracking-tight tabular-nums" dir="ltr">
                           {money(weekRevenue)}
                         </p>
-                        <p className="text-[11px] text-ink/45">
+                        <p className="text-[11px] text-ink/60">
                           {weekOrders} order{weekOrders === 1 ? '' : 's'} this week
                         </p>
                       </div>
@@ -868,7 +873,7 @@ export default function DashboardPage() {
                         <span
                           key={d.key}
                           className={`flex-1 text-center font-mono text-[9.5px] uppercase tracking-[0.08em] ${
-                            i === dayBuckets.length - 1 ? 'font-bold text-ink' : 'text-ink/40'
+                            i === dayBuckets.length - 1 ? 'font-bold text-ink' : 'text-ink/60'
                           }`}
                         >
                           {d.label}
@@ -876,7 +881,7 @@ export default function DashboardPage() {
                       ))}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-ink/[0.06] pt-3 text-[11.5px] text-ink/50">
+                    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-ink/[0.06] pt-3 text-[11.5px] text-ink/60">
                       <span>
                         <span className="font-semibold text-ink/75" dir="ltr">
                           {money(avgOrder)}
@@ -898,7 +903,7 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="card rounded-[2rem] p-5 sm:p-6 lg:col-span-5">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                       Most ordered
                     </p>
                     <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">
@@ -910,7 +915,7 @@ export default function DashboardPage() {
                           <Sparkles className="h-5 w-5" />
                         </span>
                         <p className="mt-3 text-sm font-semibold">Your bestsellers will show up here.</p>
-                        <p className="mt-1 text-[12px] text-ink/45">
+                        <p className="mt-1 text-[12px] text-ink/60">
                           As soon as orders start coming in.
                         </p>
                       </div>
@@ -925,7 +930,7 @@ export default function DashboardPage() {
                               <p className="truncate text-[13.5px] font-semibold leading-tight">
                                 {dish.name}
                               </p>
-                              <p className="mt-0.5 text-[11px] text-ink/45" dir="ltr">
+                              <p className="mt-0.5 text-[11px] text-ink/60" dir="ltr">
                                 {dish.qty} sold · {money(dish.revenue)}
                               </p>
                             </div>
@@ -948,7 +953,7 @@ export default function DashboardPage() {
                 <div className="card overflow-hidden rounded-[2rem]">
                   <div className="flex items-center justify-between gap-2 px-4 py-4 sm:px-6 sm:py-5">
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">Kitchen feed</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">Kitchen feed</p>
                       <h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">Recent orders</h2>
                     </div>
                     <Link
@@ -965,7 +970,7 @@ export default function DashboardPage() {
                         <Bell className="h-6 w-6" />
                       </span>
                       <p className="mt-4 font-bold">No orders yet — for now.</p>
-                      <p className="mx-auto mt-1 max-w-xs text-sm text-ink/50">
+                      <p className="mx-auto mt-1 max-w-xs text-sm text-ink/60">
                         Share your QR code or live menu link and the first ticket will land right here.
                       </p>
                       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -990,11 +995,11 @@ export default function DashboardPage() {
                           <div className="min-w-0 flex-1">
                             <div className="flex min-w-0 items-center gap-x-2">
                               <p className="truncate text-sm font-semibold">{o.customer_name || 'Guest order'}</p>
-                              <span className="hidden shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-medium capitalize text-ink/50 sm:inline">
+                              <span className="hidden shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-medium capitalize text-ink/60 sm:inline">
                                 {o.order_type?.replace('_', ' ')}
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11.5px] text-ink/45">
+                            <p className="mt-0.5 text-[11.5px] text-ink/60">
                               {timeAgo(o.created_at)}
                               <span className="capitalize sm:hidden"> · {o.order_type?.replace('_', ' ')}</span>
                             </p>
@@ -1017,7 +1022,7 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Footer note */}
-                <div className="flex flex-col items-start justify-between gap-2 px-1 pt-2 text-[11px] text-ink/35 sm:flex-row sm:items-center">
+                <div className="flex flex-col items-start justify-between gap-2 px-1 pt-2 text-[11px] text-ink/60 sm:flex-row sm:items-center">
                   <span className="font-mono uppercase tracking-[0.14em]">Free forever · No forced signup</span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Guest data lives in this browser

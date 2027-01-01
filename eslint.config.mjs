@@ -13,6 +13,10 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  // Third-party bundled worker script — eslint can't parse it.
+  {
+    ignores: ["public/pdf.worker.min.mjs"],
+  },
 ]);
 
 export default eslintConfig;

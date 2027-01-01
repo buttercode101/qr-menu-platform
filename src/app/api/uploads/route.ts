@@ -10,8 +10,8 @@ export const runtime = 'nodejs';
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
-// Store in use on Vercel? Mirrors the same auth strategy as the database snapshot.
-function useBlob(): boolean {
+// Is the Blob store in use on Vercel? Mirrors the same auth strategy as the database snapshot.
+function blobStoreEnabled(): boolean {
   return !!(process.env.BLOB_READ_WRITE_TOKEN || (process.env.BLOB_STORE_ID && process.env.VERCEL));
 }
 
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
     };
 
     if (isBlob) {
-      if (!useBlob()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      if (!blobStoreEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
       const res = await blobGet(file, {
         access: 'private',
         useCache: false,
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
     const ext = sniffed === 'image/png' ? 'png' : sniffed === 'image/webp' ? 'webp' : 'jpg';
     const filename = `${crypto.randomUUID()}.${ext}`;
 
-    if (useBlob()) {
+    if (blobStoreEnabled()) {
       // The project's Blob store is private-access, so uploads are stored privately and
       // streamed back through this route's GET handler via a stable same-origin URL.
       const pathname = `qr-menu/uploads/${slug}/${filename}`;

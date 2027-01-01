@@ -340,15 +340,15 @@ export default function MenuPage() {
         console.error('Failed to load menu:', err);
         if (!cancelled) setNotFound(true);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setTimeout(() => setLoading(false), 0);
       }
     }
     if (slug) loadMenu();
-    else setLoading(false);
+    else setTimeout(() => setLoading(false), 0);
     return () => {
       cancelled = true;
     };
-  }, [slug, mode]);
+  }, [slug, mode, prefillTable, prefillRoom]);
 
   // Record a QR scan once per browser session (attributed to the QR id or mode)
   useEffect(() => {
@@ -473,19 +473,22 @@ export default function MenuPage() {
 
   // Refresh the rated flag + reset the form whenever the tracked order changes
   useEffect(() => {
-    setRating(0);
-    setRatingComment('');
-    setRatingBusy(false);
-    setRatingSent(false);
-    if (!trackingId) {
-      setRated(false);
-      return;
-    }
-    try {
-      setRated(localStorage.getItem(`qr_rated_${trackingId}`) === '1');
-    } catch {
-      setRated(false);
-    }
+    const t = setTimeout(() => {
+      setRating(0);
+      setRatingComment('');
+      setRatingBusy(false);
+      setRatingSent(false);
+      if (!trackingId) {
+        setRated(false);
+        return;
+      }
+      try {
+        setRated(localStorage.getItem(`qr_rated_${trackingId}`) === '1');
+      } catch {
+        setRated(false);
+      }
+    }, 0);
+    return () => clearTimeout(t);
   }, [trackingId]);
 
   // ── Derived data ─────────────────────────────────────────────────────────────
@@ -499,8 +502,8 @@ export default function MenuPage() {
     () => menus.find(m => m.id === activeMenuId) || menus[0] || null,
     [menus, activeMenuId]
   );
-  const categories = activeMenu?.categories || [];
-  const items = activeMenu?.items || [];
+  const categories = useMemo(() => activeMenu?.categories || [], [activeMenu]);
+  const items = useMemo(() => activeMenu?.items || [], [activeMenu]);
 
   const itemIndex = useMemo(() => {
     const map = new Map<string, Item>();
@@ -872,7 +875,7 @@ export default function MenuPage() {
             <UtensilsCrossed className="h-7 w-7" />
           </span>
           <h1 className="mt-5 text-2xl font-bold tracking-tight">This menu isn&apos;t on the table.</h1>
-          <p className="mt-2 text-sm leading-relaxed text-ink/55">
+          <p className="mt-2 text-sm leading-relaxed text-ink/60">
             We couldn&apos;t find a menu for “{slug}”. Double-check the QR code or ask your server.
           </p>
         </div>
@@ -906,6 +909,7 @@ export default function MenuPage() {
             className="relative shrink-0 self-start overflow-hidden rounded-[1.3rem] transition active:scale-95"
           >
             {item.photo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
               <img
                 src={item.photo_url}
                 alt=""
@@ -953,7 +957,7 @@ export default function MenuPage() {
                 onClick={() => openDetail(item)}
                 className="mt-1 block w-full text-start"
               >
-                <span className="line-clamp-2 text-[13px] leading-snug text-ink/55">
+                <span className="line-clamp-2 text-[13px] leading-snug text-ink/60">
                   {loc.description}
                 </span>
               </button>
@@ -972,13 +976,13 @@ export default function MenuPage() {
                 {allergens.map(a => (
                   <span
                     key={a}
-                    className="rounded-full bg-coral-soft px-2 py-0.5 text-[10.5px] font-semibold text-[#c53c1f]"
+                    className="rounded-full bg-coral-soft px-2 py-0.5 text-[10.5px] font-semibold text-[#b13217]"
                   >
                     {a}
                   </span>
                 ))}
                 {item.is_featured === 1 && !soldOut && hasOrdering && (
-                  <span className="inline-flex items-center gap-1 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/45">
+                  <span className="inline-flex items-center gap-1 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/60">
                     <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> {t('chefPickLabel')}
                   </span>
                 )}
@@ -987,7 +991,7 @@ export default function MenuPage() {
               {hasOrdering && (
                 <div className="ms-auto shrink-0">
                   {soldOut ? (
-                    <span className="chip chip-glass chip-mono text-ink/50">{t('soldOut')}</span>
+                    <span className="chip chip-glass chip-mono text-ink/60">{t('soldOut')}</span>
                   ) : inCart ? (
                     <div className="flex items-center gap-1 rounded-full bg-ink p-1 pl-1.5 text-paper">
                       <button
@@ -1043,6 +1047,7 @@ export default function MenuPage() {
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-2 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             {restaurant.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
               <img
                 src={restaurant.logo_url}
                 alt=""
@@ -1057,7 +1062,7 @@ export default function MenuPage() {
               <h1 className="truncate text-[15px] font-bold leading-tight tracking-[-0.01em]">
                 {restaurant.name}
               </h1>
-              <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.14em] text-ink/45">
+              <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.14em] text-ink/60">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     hasOrdering || !orderingEnabled ? 'bg-lime animate-pulse-dot' : 'bg-coral'
@@ -1126,6 +1131,7 @@ export default function MenuPage() {
         {/* Hero cover */}
         <section className="glass-dark sheen relative mt-4 overflow-hidden rounded-[2rem] px-6 py-7 sm:px-8 sm:py-9">
           {restaurant.hero_image_url && (
+            // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
             <img
               src={restaurant.hero_image_url}
               alt=""
@@ -1198,7 +1204,7 @@ export default function MenuPage() {
         {hasOrdering && (
           <div className="mt-3 flex items-stretch gap-2 rounded-2xl border border-ink/[0.07] bg-white/55 p-1.5 backdrop-blur animate-fade-in-up">
             <div className="hidden flex-col justify-center px-2.5 sm:flex">
-              <span className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/55">
+              <span className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/60">
                 <BellRing className="h-3.5 w-3.5" /> {t('serviceTitle')}
               </span>
               {tableNumber.trim() && (
@@ -1255,7 +1261,7 @@ export default function MenuPage() {
         {/* Search + chips (sticky) */}
         <div className="sticky top-16 z-20 -mx-4 mt-4 bg-paper/85 px-4 pb-3 pt-1 backdrop-blur-xl">
           <div className="relative">
-            <Search className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/35" />
+            <Search className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/60" />
             <input
               type="search"
               value={searchTerm}
@@ -1268,7 +1274,7 @@ export default function MenuPage() {
               <button
                 onClick={() => setSearchTerm('')}
                 aria-label={t('clearSearch')}
-                className="absolute end-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/40 transition hover:bg-ink/5 hover:text-ink"
+                className="absolute end-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 transition hover:bg-ink/5 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1342,7 +1348,7 @@ export default function MenuPage() {
               {filterCount > 0 && (
                 <button
                   onClick={clearAllFilters}
-                  className="ms-auto inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold text-ink/45 transition hover:text-ink active:scale-95"
+                  className="ms-auto inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold text-ink/60 transition hover:text-ink active:scale-95"
                 >
                   <X className="h-3 w-3" /> {t('clearFilters')}
                 </button>
@@ -1390,7 +1396,7 @@ export default function MenuPage() {
                           aria-pressed={on}
                           className={`inline-flex min-h-10 items-center gap-1 rounded-full border px-3.5 text-[12px] font-semibold capitalize transition active:scale-95 ${
                             on
-                              ? 'border-[#c53c1f] bg-coral-soft text-[#c53c1f]'
+                              ? 'border-[#b13217] bg-coral-soft text-[#b13217]'
                               : 'border-ink/10 bg-white/70 text-ink/65 hover:bg-white'
                           }`}
                         >
@@ -1414,7 +1420,7 @@ export default function MenuPage() {
                 <SearchX className="h-7 w-7" />
               </div>
               <p className="mt-4 text-lg font-bold tracking-tight">{t('noResults')}</p>
-              <p className="mt-1 text-sm text-ink/50">{t('noResultsHint')}</p>
+              <p className="mt-1 text-sm text-ink/60">{t('noResultsHint')}</p>
               <button onClick={clearAllFilters} className="btn-dark btn-sm mt-4">
                 {hasSearch ? t('clearSearch') : t('clearFilters')}
               </button>
@@ -1427,7 +1433,7 @@ export default function MenuPage() {
                 <UtensilsCrossed className="h-7 w-7" />
               </div>
               <p className="mt-4 text-lg font-bold tracking-tight">{t('menuUpdating')}</p>
-              <p className="mt-1 text-sm text-ink/50">{t('menuUpdatingHint')}</p>
+              <p className="mt-1 text-sm text-ink/60">{t('menuUpdatingHint')}</p>
             </div>
           )}
 
@@ -1448,7 +1454,7 @@ export default function MenuPage() {
                     t('menu')
                   )}
                 </h2>
-                <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/40">
+                <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/60">
                   {visibleItems.length} {hasSearch ? t('found') : t('dishes')}
                 </span>
               </div>
@@ -1467,12 +1473,12 @@ export default function MenuPage() {
                   <section key={cat.id}>
                     <div className="mb-3 flex items-end justify-between gap-3">
                       <h2 className="flex items-baseline gap-2 text-2xl font-bold tracking-[-0.03em]">
-                        <span className="font-mono text-[11px] font-medium text-ink/30">
+                        <span className="font-mono text-[11px] font-medium text-ink/60">
                           {String(ci + 1).padStart(2, '0')}
                         </span>
                         {cat.name}
                       </h2>
-                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/40">
+                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/60">
                         {catItems.length} {t('dishes')}
                       </span>
                     </div>
@@ -1486,7 +1492,7 @@ export default function MenuPage() {
                 <section>
                   <div className="mb-3 flex items-end justify-between gap-3">
                     <h2 className="text-2xl font-bold tracking-[-0.03em]">{t('menu')}</h2>
-                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/40">
+                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/60">
                       {uncategorized.length} {t('dishes')}
                     </span>
                   </div>
@@ -1504,7 +1510,7 @@ export default function MenuPage() {
               <div className="card flex flex-col items-center gap-2 rounded-[1.8rem] px-5 py-5 text-center sm:flex-row sm:justify-between sm:text-start">
                 <div>
                   <p className="text-[14px] font-bold tracking-tight">{t('rateTitle')}</p>
-                  <p className="mt-0.5 text-[12px] text-ink/50">{t('rateSubtitle')}</p>
+                  <p className="mt-0.5 text-[12px] text-ink/60">{t('rateSubtitle')}</p>
                 </div>
                 <a
                   href={restaurant.google_review_url}
@@ -1518,8 +1524,8 @@ export default function MenuPage() {
                 </a>
               </div>
             )}
-            <p className="text-center text-[11px] leading-relaxed text-ink/35">{t('allergensNote')}</p>
-            <p className="text-center font-mono text-[10px] uppercase tracking-[0.16em] text-ink/30">
+            <p className="text-center text-[11px] leading-relaxed text-ink/60">{t('allergensNote')}</p>
+            <p className="text-center font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
               {restaurant.name} · {t('menu')} by QRMenu
             </p>
           </footer>
@@ -1542,7 +1548,7 @@ export default function MenuPage() {
               </span>
               <span className="text-start">
                 <span className="block text-[14px] font-bold leading-tight">{t('viewOrder')}</span>
-                <span className="block text-[10px] text-white/50">
+                <span className="block text-[10px] text-white/60">
                   {cartCount} {t('itemsLabel')} · {t('readyWhenYouAre')}
                 </span>
               </span>
@@ -1573,7 +1579,7 @@ export default function MenuPage() {
           >
             <div className="flex items-center justify-between px-5 pb-3 pt-5">
               <div className="min-w-0">
-                <p className="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                <p className="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                   {restaurant.name}
                 </p>
                 <h2 className="text-2xl font-bold tracking-[-0.03em]">
@@ -1596,7 +1602,7 @@ export default function MenuPage() {
                     <ShoppingBag className="h-7 w-7" />
                   </div>
                   <p className="mt-4 text-lg font-bold tracking-tight">{t('emptyCartTitle')}</p>
-                  <p className="mt-1 text-sm text-ink/50">{t('emptyCartHint')}</p>
+                  <p className="mt-1 text-sm text-ink/60">{t('emptyCartHint')}</p>
                   <button onClick={() => setCartOpen(false)} className="btn-primary btn-sm mt-5">
                     {t('backToMenu')}
                   </button>
@@ -1613,7 +1619,7 @@ export default function MenuPage() {
                           className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-[12px] font-semibold transition ${
                             orderType === typeId
                               ? 'bg-ink text-lime shadow'
-                              : 'text-ink/55 hover:text-ink'
+                              : 'text-ink/60 hover:text-ink'
                           }`}
                         >
                           <Icon className="h-3.5 w-3.5" />
@@ -1644,7 +1650,7 @@ export default function MenuPage() {
                               <p className="truncate text-[13.5px] font-bold leading-tight">
                                 {loc.name}
                               </p>
-                              <p className="text-xs text-ink/45">
+                              <p className="text-xs text-ink/60">
                                 <span dir="ltr">{money(c.item.price)}</span> {t('each')}
                               </p>
                             </div>
@@ -1678,7 +1684,7 @@ export default function MenuPage() {
                             maxLength={200}
                             placeholder={t('notePlaceholderShort')}
                             aria-label={`${t('orderNote')} · ${loc.name}`}
-                            className="mt-2.5 h-10 w-full rounded-xl border border-ink/10 bg-white/60 px-3 text-base text-ink placeholder:text-ink/35 focus:border-ink focus:bg-white focus:outline-none focus:ring-4 focus:ring-lime/50 sm:text-[12.5px]"
+                            className="mt-2.5 h-10 w-full rounded-xl border border-ink/10 bg-white/60 px-3 text-base text-ink placeholder:text-ink/60 focus:border-ink focus:bg-white focus:outline-none focus:ring-4 focus:ring-lime/50 sm:text-[12.5px]"
                           />
                         </div>
                       );
@@ -1699,6 +1705,7 @@ export default function MenuPage() {
                               className="flex shrink-0 items-center gap-2 rounded-2xl border border-ink/10 bg-white/70 py-1.5 pe-3 ps-1.5 text-start transition hover:bg-white active:scale-95"
                             >
                               {it.photo_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                                 <img
                                   src={it.photo_url}
                                   alt=""
@@ -1723,7 +1730,7 @@ export default function MenuPage() {
                                   {loc.name}
                                 </span>
                                 <span
-                                  className="block text-[11px] font-medium leading-tight text-ink/50"
+                                  className="block text-[11px] font-medium leading-tight text-ink/60"
                                   dir="ltr"
                                 >
                                   + {money(it.price || 0)}
@@ -1740,7 +1747,7 @@ export default function MenuPage() {
                     <div>
                       <label htmlFor="cust-name" className="label">
                         {t('name')}{' '}
-                        <span className="normal-case tracking-normal text-ink/40">
+                        <span className="normal-case tracking-normal text-ink/60">
                           ({t('optional')})
                         </span>
                       </label>
@@ -1759,7 +1766,7 @@ export default function MenuPage() {
                       <div>
                         <label htmlFor="cust-room" className="label">
                           {t('room')}{' '}
-                          <span className="normal-case tracking-normal text-ink/40">
+                          <span className="normal-case tracking-normal text-ink/60">
                             ({t('optional')})
                           </span>
                         </label>
@@ -1778,7 +1785,7 @@ export default function MenuPage() {
                       <div>
                         <label htmlFor="cust-table" className="label">
                           {t('table')}{' '}
-                          <span className="normal-case tracking-normal text-ink/40">
+                          <span className="normal-case tracking-normal text-ink/60">
                             ({t('optional')})
                           </span>
                         </label>
@@ -1799,7 +1806,7 @@ export default function MenuPage() {
                   <div>
                     <label htmlFor="order-note" className="label">
                       {t('orderNote')}{' '}
-                      <span className="normal-case tracking-normal text-ink/40">
+                      <span className="normal-case tracking-normal text-ink/60">
                         ({t('optional')})
                       </span>
                     </label>
@@ -1820,7 +1827,7 @@ export default function MenuPage() {
             {detailedCart.length > 0 && (
               <div className="border-t border-ink/[0.07] bg-white/50 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur">
                 <div className="mb-3 flex items-center justify-between text-sm">
-                  <span className="text-ink/50">{t('subtotal')}</span>
+                  <span className="text-ink/60">{t('subtotal')}</span>
                   <span className="text-lg font-bold tracking-tight" dir="ltr">
                     {money(subtotal)}
                   </span>
@@ -1856,7 +1863,7 @@ export default function MenuPage() {
                     </>
                   )}
                 </button>
-                <p className="mt-2.5 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-ink/35">
+                <p className="mt-2.5 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-ink/60">
                   {t('payAtCounter')}
                 </p>
               </div>
@@ -1890,7 +1897,7 @@ export default function MenuPage() {
             <div className="text-center">
               <span
                 className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full shadow-[0_16px_36px_-12px_rgba(160,205,30,0.9)] ring-1 ring-ink/80 ${
-                  status === 'CANCELLED' ? 'bg-coral-soft text-[#c53c1f]' : 'bg-lime text-ink'
+                  status === 'CANCELLED' ? 'bg-coral-soft text-[#b13217]' : 'bg-lime text-ink'
                 }`}
               >
                 {status === 'CANCELLED' ? (
@@ -1899,13 +1906,13 @@ export default function MenuPage() {
                   <Check className="h-7 w-7" strokeWidth={3} />
                 )}
               </span>
-              <p className="mt-4 truncate font-mono text-[10px] uppercase tracking-[0.18em] text-ink/40">
+              <p className="mt-4 truncate font-mono text-[10px] uppercase tracking-[0.18em] text-ink/60">
                 {restaurant.name} · {t('orderStatus')}
               </p>
               <h2 className="mt-1.5 text-3xl font-bold tracking-[-0.04em]">
                 <span className="serif-italic font-normal">#{trackingHeadingNumber}</span>
               </h2>
-              <p className="mt-2 text-[13px] leading-relaxed text-ink/55">
+              <p className="mt-2 text-[13px] leading-relaxed text-ink/60">
                 {status === 'CANCELLED'
                   ? t('cancelled')
                   : status === 'COMPLETED'
@@ -1940,8 +1947,8 @@ export default function MenuPage() {
                               current
                                 ? 'font-semibold text-ink'
                                 : done
-                                  ? 'text-ink/55'
-                                  : 'text-ink/30'
+                                  ? 'text-ink/60'
+                                  : 'text-ink/60'
                             }`}
                           >
                             {t(s.key)}
@@ -1957,13 +1964,13 @@ export default function MenuPage() {
                     <div key={`${line.item_id}-${i}`} className="flex items-start justify-between gap-3 text-[13px]">
                       <div className="min-w-0">
                         <p className="font-semibold leading-snug">
-                          <span className="text-ink/40" dir="ltr">
+                          <span className="text-ink/60" dir="ltr">
                             {line.quantity}×
                           </span>{' '}
                           {line.name}
                         </p>
                         {line.notes && (
-                          <p className="mt-0.5 text-[11.5px] italic leading-snug text-ink/45">
+                          <p className="mt-0.5 text-[11.5px] italic leading-snug text-ink/60">
                             “{line.notes}”
                           </p>
                         )}
@@ -1980,7 +1987,7 @@ export default function MenuPage() {
                     </span>
                   </div>
                   {(tracked.table_number || tracked.room_number) && (
-                    <p className="pt-0.5 text-start text-[11.5px] text-ink/45">
+                    <p className="pt-0.5 text-start text-[11.5px] text-ink/60">
                       {tracked.table_number
                         ? `${t('table')} ${tracked.table_number}`
                         : `${t('room')} ${tracked.room_number}`}
@@ -1993,7 +2000,7 @@ export default function MenuPage() {
                     {!(rated || ratingSent) ? (
                       <>
                         <p className="text-[15px] font-bold tracking-tight">{t('rateTitle')}</p>
-                        <p className="mt-0.5 text-[12px] text-ink/50">{t('rateSubtitle')}</p>
+                        <p className="mt-0.5 text-[12px] text-ink/60">{t('rateSubtitle')}</p>
                         <div
                           className="mt-1.5 flex justify-center gap-0.5"
                           role="radiogroup"
@@ -2072,7 +2079,7 @@ export default function MenuPage() {
                     {t('backToMenu')} <ArrowRight className="h-4 w-4" />
                   </button>
                   {status !== 'COMPLETED' && status !== 'CANCELLED' && (
-                    <p className="flex items-center justify-center gap-1.5 pt-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/35">
+                    <p className="flex items-center justify-center gap-1.5 pt-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/60">
                       <span className="h-1.5 w-1.5 rounded-full bg-lime animate-pulse-dot" />
                       {t('statusTrack')}
                     </p>
@@ -2107,6 +2114,7 @@ export default function MenuPage() {
             >
               <div className="relative h-40 shrink-0 sm:h-52">
                 {detailItem.photo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                   <img src={detailItem.photo_url} alt="" className="h-full w-full object-cover" />
                 ) : (
                   <div
@@ -2174,7 +2182,7 @@ export default function MenuPage() {
                           {allergens.map(a => (
                             <span
                               key={a}
-                              className="rounded-full bg-coral-soft px-2.5 py-1 text-[11.5px] font-semibold capitalize text-[#c53c1f]"
+                              className="rounded-full bg-coral-soft px-2.5 py-1 text-[11.5px] font-semibold capitalize text-[#b13217]"
                             >
                               {a.replace(/-/g, ' ')}
                             </span>
@@ -2182,7 +2190,7 @@ export default function MenuPage() {
                         </div>
                       </div>
                     )}
-                    <p className="text-[11.5px] leading-relaxed text-ink/40">{t('allergensNote')}</p>
+                    <p className="text-[11.5px] leading-relaxed text-ink/60">{t('allergensNote')}</p>
                   </div>
                 )}
 
@@ -2215,7 +2223,7 @@ export default function MenuPage() {
                     <div className="mt-4">
                       <label htmlFor="detail-note" className="label">
                         {t('orderNote')}{' '}
-                        <span className="normal-case tracking-normal text-ink/40">
+                        <span className="normal-case tracking-normal text-ink/60">
                           ({t('optional')})
                         </span>
                       </label>
@@ -2247,7 +2255,7 @@ export default function MenuPage() {
                         onClick={removeDetailFromCart}
                         aria-label={t('remove')}
                         title={t('remove')}
-                        className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/70 text-ink/55 transition hover:border-coral/40 hover:bg-coral-soft hover:text-[#c53c1f] active:scale-95"
+                        className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/70 text-ink/60 transition hover:border-coral/40 hover:bg-coral-soft hover:text-[#b13217] active:scale-95"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -2301,7 +2309,7 @@ export default function MenuPage() {
                 <h2 className="mt-4 text-2xl font-bold tracking-[-0.03em]">
                   {t('serviceSentTitle')}
                 </h2>
-                <p className="mx-auto mt-2 max-w-xs text-[13.5px] leading-relaxed text-ink/55">
+                <p className="mx-auto mt-2 max-w-xs text-[13.5px] leading-relaxed text-ink/60">
                   {serviceSent === 'waiter' ? t('serviceSentWaiter') : t('serviceSentBill')}
                 </p>
                 <button
@@ -2325,18 +2333,18 @@ export default function MenuPage() {
                     <Receipt className="h-6 w-6" />
                   )}
                 </span>
-                <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                   {restaurant.name} · {t('serviceTitle')}
                 </p>
                 <h2 className="mt-1 text-[1.7rem] font-bold leading-tight tracking-[-0.03em]">
                   {serviceType === 'waiter' ? t('callWaiter') : t('requestBill')}
                 </h2>
-                <p className="mt-2 text-[13.5px] leading-relaxed text-ink/55">
+                <p className="mt-2 text-[13.5px] leading-relaxed text-ink/60">
                   {serviceType === 'waiter' ? t('serviceWaiterDesc') : t('serviceBillDesc')}
                 </p>
                 <label htmlFor="svc-table" className="label mt-5">
                   {isRoomService ? t('room') : t('table')}{' '}
-                  <span className="normal-case tracking-normal text-ink/40">
+                  <span className="normal-case tracking-normal text-ink/60">
                     ({t('optional')})
                   </span>
                 </label>

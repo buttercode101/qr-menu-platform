@@ -2,6 +2,31 @@ import { NextRequest, NextResponse } from 'next/server';
 import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { verifySessionToken } from '@/lib/auth';
 
+type RestaurantRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  phone: string | null;
+  user_id: string;
+  email: string | null;
+  website: string | null;
+  logo_url: string | null;
+  hero_image_url: string | null;
+  currency: string;
+  languages: string;
+  primary_language: string;
+  google_review_url: string | null;
+  accepting_orders: number;
+  template: string;
+  created_at: string;
+  updated_at: string;
+};
+
 // GET /api/restaurants - list restaurants belonging to the current owner
 // Works both for logged-in users (session cookie) and anonymous guests (owner_key cookie)
 export async function GET(request: NextRequest) {
@@ -10,13 +35,13 @@ export async function GET(request: NextRequest) {
     const sessionToken = request.cookies.get('session_token')?.value;
     const ownerKey = request.cookies.get('owner_key')?.value;
 
-    let restaurants: any[] = [];
+    let restaurants: RestaurantRow[] = [];
     const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
 
     if (sessionToken) {
       const user = verifySessionToken(sessionToken);
       if (user) {
-        restaurants = getAll(
+        restaurants = getAll<RestaurantRow>(
           `SELECT ${ownerColumns} FROM restaurants WHERE user_id = ? ORDER BY created_at DESC`,
           [user.id]
         );
@@ -24,7 +49,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (restaurants.length === 0 && ownerKey) {
-      restaurants = getAll(
+      restaurants = getAll<RestaurantRow>(
         `SELECT ${ownerColumns} FROM restaurants WHERE owner_key = ? ORDER BY created_at DESC`,
         [ownerKey]
       );

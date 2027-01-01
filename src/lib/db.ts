@@ -8,7 +8,7 @@ const IS_BUILD = process.env.NEXT_PHASE === 'phase-production-build';
 const DB_PATH = process.env.DB_PATH || (IS_VERCEL ? '/tmp/qr-menu.db' : join(process.cwd(), 'dev.db'));
 const BLOB_PATHNAME = 'qr-menu/dev.db';
 
-function useBlob(): boolean {
+function blobStoreEnabled(): boolean {
   if (IS_BUILD) return false;
   // On Vercel the Blob store is wired through BLOB_STORE_ID (OIDC) or a RW token.
   // Outside Vercel, only use Blob when an explicit read-write token is provided.
@@ -33,7 +33,7 @@ let syncInFlight: Promise<void> | null = null;
 let lastSyncedEtag: string | null = null;
 
 export async function syncDatabase(): Promise<void> {
-  if (!useBlob()) return;
+  if (!blobStoreEnabled()) return;
   if (syncInFlight) {
     await syncInFlight;
     return;
@@ -49,12 +49,15 @@ export async function syncDatabase(): Promise<void> {
       if (!res) return;
       if (res.statusCode === 304 || !res.stream) return;
       if (res.blob?.etag) lastSyncedEtag = res.blob.etag;
+      const reader = res.stream.getReader();
       const chunks: Uint8Array[] = [];
-      for await (const chunk of res.stream as any) {
-        chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(Buffer.from(value));
       }
       if (chunks.length === 0) return;
-      const buffer = Buffer.concat(chunks.map(c => Buffer.from(c)));
+      const buffer = Buffer.concat(chunks);
       if (buffer.length === 0) return;
 
       let isSame = false;
@@ -85,7 +88,7 @@ await syncDatabase();
 let persistChain: Promise<void> = Promise.resolve();
 
 export async function persistDatabase(): Promise<void> {
-  if (!useBlob()) return;
+  if (!blobStoreEnabled()) return;
   persistChain = persistChain.then(async () => {
     try {
       if (!existsSync(DB_PATH)) return;
@@ -353,32 +356,34 @@ export function initDatabase() {
   ensureInit();
 }
 
+type QueryParams = unknown[];
+
 // Helper functions
-export function run(query: string, params: any[] = []): any {
+export function run(query: string, params: QueryParams = []): Database.RunResult {
   ensureInit();
   const db = getDb();
   try {
-    return db.prepare(query).run(params);
+    return db.prepare(query).run(...params);
   } finally {
     db.close();
   }
 }
 
-export function get<T>(query: string, params: any[] = []): T | undefined {
+export function get<T>(query: string, params: QueryParams = []): T | undefined {
   ensureInit();
   const db = getDb();
   try {
-    return db.prepare(query).get(params) as T | undefined;
+    return db.prepare(query).get(...params) as T | undefined;
   } finally {
     db.close();
   }
 }
 
-export function getAll<T>(query: string, params: any[] = []): T[] {
+export function getAll<T>(query: string, params: QueryParams = []): T[] {
   ensureInit();
   const db = getDb();
   try {
-    return db.prepare(query).all(params) as T[];
+    return db.prepare(query).all(...params) as T[];
   } finally {
     db.close();
   }
@@ -407,7 +412,7 @@ export function createUser(data: {
 }
 
 // Helper to update a user
-export function updateUser(id: string, data: any) {
+export function updateUser(id: string, data: Record<string, unknown>) {
   const fields = Object.keys(data)
     .filter(key => key !== 'id')
     .map(key => `${key} = ?`)
@@ -550,7 +555,7 @@ export function createMenu(data: {
 }
 
 // Helper to update a menu
-export function updateMenu(menuId: string, data: any) {
+export function updateMenu(menuId: string, data: Record<string, unknown>) {
   const fields = Object.keys(data)
     .filter(key => key !== 'id')
     .map(key => `${key} = ?`)
@@ -573,7 +578,7 @@ export function createCategory(data: {
 }
 
 // Helper to update a category
-export function updateCategory(categoryId: string, data: any) {
+export function updateCategory(categoryId: string, data: Record<string, unknown>) {
   const fields = Object.keys(data)
     .filter(key => key !== 'id')
     .map(key => `${key} = ?`)
@@ -637,7 +642,7 @@ export function createItem(data: {
 }
 
 // Helper to update an item
-export function updateItem(itemId: string, data: any) {
+export function updateItem(itemId: string, data: Record<string, unknown>) {
   const fields = Object.keys(data)
     .filter(key => key !== 'id')
     .map(key => `${key} = ?`)

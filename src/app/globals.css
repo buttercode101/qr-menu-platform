@@ -5,7 +5,7 @@
   --color-paper-2: #fbfaf6;
   --color-ink: #0b0b0c;
   --color-ink-2: #17171a;
-  --color-muted: #76746d;
+  --color-muted: #6b6962;
   --color-line: rgba(11, 11, 12, 0.1);
   --color-lime: #c9f24d;
   --color-lime-soft: #e6fbb0;
@@ -921,8 +921,21 @@
 .menu-template[data-template="midnight"] .bg-coral-soft {
   background-color: rgba(255, 106, 74, 0.16) !important;
 }
-.menu-template[data-template="midnight"] .text-\[\#c53c1f\] {
+.menu-template[data-template="midnight"] .bg-ink\/45,
+.menu-template[data-template="midnight"] .bg-ink\/50,
+.menu-template[data-template="midnight"] .bg-ink\/55 {
+  background-color: rgba(0, 0, 0, 0.62) !important;
+}
+.menu-template[data-template="midnight"] .text-\[\#b13217\] {
   color: #ffb3a3 !important;
+}
+/* Inverted themes map .bg-ink to a light/neutral strong surface, so lime accent text
+   on it must use the strong-ink color instead of the accent. */
+.menu-template[data-template="midnight"] .bg-ink .text-lime,
+.menu-template[data-template="midnight"] .bg-ink.text-lime,
+.menu-template[data-template="mono"] .bg-ink .text-lime,
+.menu-template[data-template="mono"] .bg-ink.text-lime {
+  color: var(--tpl-strong-ink) !important;
 }
 .menu-template[data-template="midnight"] .chip-glass {
   background: rgba(255, 255, 255, 0.08) !important;

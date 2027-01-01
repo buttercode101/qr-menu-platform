@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { canManageRestaurant, forbidden, getRestaurantByMenuId } from '@/lib/ownership';
 
 type IncomingItem = {

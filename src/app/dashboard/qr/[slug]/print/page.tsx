@@ -212,9 +212,9 @@ function PrintInner() {
             <span className="h-1.5 w-1.5 rounded-full bg-lime" /> Table tents &amp; posters
           </p>
           <h1 className="mt-2 text-[clamp(1.9rem,4.5vw,2.6rem)] font-bold leading-none tracking-[-0.04em]">
-            Print it. <span className="serif-italic font-normal text-ink/40">Stick it.</span>
+            Print it. <span className="serif-italic font-normal text-ink/60">Stick it.</span>
           </h1>
-          <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink/50">
+          <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink/60">
             Two posters per A4 page. Print a few table tents, fold or cut them, and let guests
             scan straight to your menu.
           </p>
@@ -226,7 +226,7 @@ function PrintInner() {
               <QrCode className="h-7 w-7" />
             </span>
             <p className="mt-4 text-lg font-bold tracking-tight">Nothing to print yet.</p>
-            <p className="mt-1 max-w-sm text-sm text-ink/50">
+            <p className="mt-1 max-w-sm text-sm text-ink/60">
               Generate a QR code first, then come back here for print-ready posters.
             </p>
             <Link href={`/dashboard/qr/${slug}`} className="btn-primary btn-sm mt-5">
@@ -242,17 +242,17 @@ function PrintInner() {
               >
                 <span className="absolute inset-x-0 top-0 h-1.5 bg-lime" />
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/50">
+                  <p className="min-w-0 truncate font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/60">
                     {restaurant?.name}
                   </p>
-                  <span className="shrink-0 rounded-full border border-ink/15 px-2.5 py-1 font-mono text-[8.5px] uppercase tracking-[0.12em] text-ink/55">
+                  <span className="shrink-0 rounded-full border border-ink/15 px-2.5 py-1 font-mono text-[8.5px] uppercase tracking-[0.12em] text-ink/60">
                     {MODE_LABEL[qr.mode] || qr.mode}
                   </span>
                 </div>
                 <h2 className="mt-4 text-[1.7rem] font-bold leading-[0.98] tracking-[-0.04em] sm:text-[2rem]">
                   Scan for the <span className="serif-italic font-normal">menu.</span>
                 </h2>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink/50">
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink/60">
                   Point your camera at the code — browse, order and pay at the counter. No app
                   needed.
                 </p>
@@ -271,11 +271,11 @@ function PrintInner() {
                       <span className="inline-block w-16 border-b-2 border-dashed border-ink/30" />
                     </p>
                   ) : (
-                    <p className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink/45">
+                    <p className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink/60">
                       <ScanLine className="h-3 w-3" /> {qr.label || 'Menu QR'}
                     </p>
                   )}
-                  <p className="text-end font-mono text-[8.5px] uppercase tracking-[0.14em] text-ink/35">
+                  <p className="text-end font-mono text-[8.5px] uppercase tracking-[0.14em] text-ink/60">
                     {restaurant?.city || 'Free menu'}
                   </p>
                 </div>
@@ -286,7 +286,7 @@ function PrintInner() {
               <article className="poster-card relative flex flex-col overflow-hidden rounded-[1.6rem] border-2 border-ink bg-ink p-5 text-white sm:p-6">
                 <span className="absolute inset-x-0 top-0 h-1.5 bg-lime" />
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/50">
+                  <p className="min-w-0 truncate font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/60">
                     {restaurant.name}
                   </p>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 font-mono text-[8.5px] uppercase tracking-[0.12em] text-lime">
@@ -298,7 +298,7 @@ function PrintInner() {
                   <br />
                   <span className="serif-italic font-normal text-lime">Tell the world.</span>
                 </h2>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/55">
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/60">
                   Scan with your camera and leave us a review on Google — it takes ten seconds
                   and means the world to our kitchen.
                 </p>
@@ -307,10 +307,10 @@ function PrintInner() {
                   <img src={reviewImg} alt={`QR code to review ${restaurant.name} on Google`} className="aspect-square w-full" />
                 </div>
                 <div className="mt-auto flex items-end justify-between gap-3 pt-5">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/45">
+                  <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/60">
                     Scan · Rate · Thanks
                   </p>
-                  <p className="text-end font-mono text-[8.5px] uppercase tracking-[0.14em] text-white/35">
+                  <p className="text-end font-mono text-[8.5px] uppercase tracking-[0.14em] text-white/60">
                     {restaurant.city || 'Google review'}
                   </p>
                 </div>
@@ -319,7 +319,7 @@ function PrintInner() {
           </div>
         )}
 
-        <p className="no-print mt-6 text-center text-[11.5px] leading-relaxed text-ink/40">
+        <p className="no-print mt-6 text-center text-[11.5px] leading-relaxed text-ink/60">
           Tip: in the print dialog, enable “Background graphics” for crisp ink-and-lime posters.
         </p>
       </div>

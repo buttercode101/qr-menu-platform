@@ -288,7 +288,7 @@ export default async function Home() {
                   Explore QR modes
                 </Link>
               </div>
-              <p className="mt-4 flex items-center gap-2 text-[13px] text-ink/50">
+              <p className="mt-4 flex items-center gap-2 text-[13px] text-ink/60">
                 <svg className="h-3.5 w-3.5 text-ink/70" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
@@ -327,7 +327,7 @@ export default async function Home() {
                           <LogoMark size={22} />
                           <div>
                             <p className="text-[11px] font-bold leading-none tracking-tight">Luna&apos;s Kitchen</p>
-                            <p className="mt-0.5 font-mono text-[7px] uppercase tracking-[0.14em] text-ink/45">Table 12 · Dine-in</p>
+                            <p className="mt-0.5 font-mono text-[7px] uppercase tracking-[0.14em] text-ink/60">Table 12 · Dine-in</p>
                           </div>
                         </div>
                         <span className="flex h-7 items-center gap-1 rounded-full bg-ink px-2.5 text-[9px] font-semibold text-lime">
@@ -377,7 +377,7 @@ export default async function Home() {
                             </span>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-[11px] font-semibold leading-tight">{name}</p>
-                              <p className="text-[9px] text-ink/45">Add a note</p>
+                              <p className="text-[9px] text-ink/60">Add a note</p>
                             </div>
                             <span className="text-[11px] font-bold">{price}</span>
                             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-lime text-[14px] font-bold leading-none">+</span>
@@ -463,7 +463,7 @@ export default async function Home() {
                     value
                   )}
                 </p>
-                <p className="mt-1.5 text-[13px] leading-snug text-ink/55">{label}</p>
+                <p className="mt-1.5 text-[13px] leading-snug text-ink/60">{label}</p>
               </div>
             </Reveal>
           ))}
@@ -485,7 +485,7 @@ export default async function Home() {
                   <span className="serif-italic">Minus</span> the nonsense.
                 </h2>
               </div>
-              <p className="max-w-xs text-[15px] leading-relaxed text-ink/55">
+              <p className="max-w-xs text-[15px] leading-relaxed text-ink/60">
                 No premium tier hiding the good stuff. No watermarks. No “upgrade to unlock ordering.”
                 Just the tools a real restaurant needs.
               </p>
@@ -514,7 +514,7 @@ export default async function Home() {
                     ['#1040', 'Charred Broccolini', 'Served', 'bg-white/15 text-white/80'],
                   ].map(([num, item, status, cls]) => (
                     <div key={num} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 backdrop-blur-md transition hover:bg-white/[0.11]">
-                      <span className="font-mono text-[11px] text-white/45">{num}</span>
+                      <span className="font-mono text-[11px] text-white/60">{num}</span>
                       <span className="flex-1 truncate text-[13px] font-medium">{item}</span>
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${cls}`}>{status}</span>
                     </div>
@@ -551,14 +551,14 @@ export default async function Home() {
                   <h3 className="mt-5 text-[1.6rem] font-bold leading-[1.05] tracking-[-0.03em]">
                     Keep every guest <span className="serif-italic font-normal">safe</span> and fed.
                   </h3>
-                  <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink/55">
+                  <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink/60">
                     Flag allergens and dietary tags on every dish. Guests can filter the menu to
                     avoid exactly what they can&apos;t eat.
                   </p>
                 </div>
                 <div className="mt-8 flex flex-wrap gap-2">
                   {[
-                    ['Gluten', 'bg-coral-soft text-[#c53c1f]'],
+                    ['Gluten', 'bg-coral-soft text-[#b13217]'],
                     ['Dairy', 'bg-amber-100 text-amber-800'],
                     ['Nuts', 'bg-orange-100 text-orange-800'],
                     ['Shellfish', 'bg-rose-100 text-rose-800'],
@@ -587,7 +587,7 @@ export default async function Home() {
                   <h3 className="mt-5 text-[1.6rem] font-bold leading-[1.05] tracking-[-0.03em]">
                     Your menu, in <span className="serif-italic font-normal">12</span> languages.
                   </h3>
-                  <p className="mt-3 text-sm leading-relaxed text-ink/55">
+                  <p className="mt-3 text-sm leading-relaxed text-ink/60">
                     One tap flips the whole experience — buttons, allergens and dish translations —
                     including right-to-left Arabic.
                   </p>
@@ -625,7 +625,7 @@ export default async function Home() {
                   <br />
                   <span className="serif-italic font-normal text-lime">Costs nothing.</span>
                 </h3>
-                <p className="relative mt-2 max-w-[240px] text-[13px] leading-relaxed text-white/50">
+                <p className="relative mt-2 max-w-[240px] text-[13px] leading-relaxed text-white/60">
                   Menus that feel like a flagship app — on every phone, every time.
                 </p>
               </div>
@@ -652,7 +652,7 @@ export default async function Home() {
                       </span>
                       <div>
                         <p className="text-sm font-semibold leading-tight">{title}</p>
-                        <p className="text-xs text-ink/50">{sub}</p>
+                        <p className="text-xs text-ink/60">{sub}</p>
                       </div>
                     </li>
                   ))}
@@ -675,9 +675,9 @@ export default async function Home() {
                 <h2 className="mt-3 text-[clamp(2.1rem,4.8vw,3.6rem)] font-bold leading-[0.95] tracking-[-0.045em]">
                   Six restaurant identities.
                   <br />
-                  <span className="serif-italic font-normal text-ink/55">One scan.</span>
+                  <span className="serif-italic font-normal text-ink/60">One scan.</span>
                 </h2>
-                <p className="mt-4 max-w-xl text-[14.5px] leading-relaxed text-ink/55">
+                <p className="mt-4 max-w-xl text-[14.5px] leading-relaxed text-ink/60">
                   Your menu shouldn&apos;t look like a spreadsheet. Choose an art-directed theme in
                   Settings and every dish card, hero, accent and button transforms — no designer,
                   no rebuild, no extra cost.
@@ -685,6 +685,7 @@ export default async function Home() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {DISH_PHOTOS.slice(0, 5).map((p, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                   <img
                     key={p.id}
                     src={p.url}
@@ -694,7 +695,7 @@ export default async function Home() {
                     style={{ marginInlineStart: i === 0 ? 0 : -18, transform: `rotate(${(i - 2) * 3}deg)` }}
                   />
                 ))}
-                <span className="ms-2 max-w-[110px] font-mono text-[9.5px] uppercase leading-relaxed tracking-[0.12em] text-ink/40">
+                <span className="ms-2 max-w-[110px] font-mono text-[9.5px] uppercase leading-relaxed tracking-[0.12em] text-ink/60">
                   + built-in dish photo library
                 </span>
               </div>
@@ -725,7 +726,7 @@ export default async function Home() {
                         >
                           Table 12
                         </span>
-                        <span className="font-mono text-[8.5px] uppercase tracking-[0.14em] text-white/50">
+                        <span className="font-mono text-[8.5px] uppercase tracking-[0.14em] text-white/60">
                           Digital menu
                         </span>
                       </div>
@@ -735,7 +736,7 @@ export default async function Home() {
                           .
                         </span>
                       </h3>
-                      <p className="mt-1 max-w-[210px] text-[11px] leading-snug text-white/55">
+                      <p className="mt-1 max-w-[210px] text-[11px] leading-snug text-white/60">
                         {tpl.tagline}
                       </p>
                     </div>
@@ -750,6 +751,7 @@ export default async function Home() {
                             border: `1px solid color-mix(in srgb, ${tpl.ink} 9%, transparent)`,
                           }}
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy */}
                           <img src={it.img} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[11px] font-bold leading-tight">{it.name}</p>
@@ -792,7 +794,7 @@ export default async function Home() {
                 </span>
                 <div>
                   <h3 className="text-[14.5px] font-bold tracking-tight">PDF menu? Drop it in.</h3>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink/50">
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink/60">
                     Upload a printed PDF or paste text. The parser pulls out categories, dishes,
                     descriptions and prices on your device, shows a live preview, and imports only
                     what you approve.
@@ -805,7 +807,7 @@ export default async function Home() {
                 </span>
                 <div>
                   <h3 className="text-[14.5px] font-bold tracking-tight">Dish photos that sell.</h3>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink/50">
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink/60">
                     Upload a dish photo straight from your phone, paste a URL, or pick from the
                     bundled photo library. Photos appear in cards, dish sheets, the cart and starter
                     menus.
@@ -831,7 +833,7 @@ export default async function Home() {
                   The details others <span className="serif-italic font-normal text-lime">charge extra</span> for.
                 </h2>
               </div>
-              <p className="max-w-sm text-[13.5px] leading-relaxed text-white/50">
+              <p className="max-w-sm text-[13.5px] leading-relaxed text-white/60">
                 Live tracking, allergen filters, dish sheets, table-side service bells, printable
                 kitchen tickets, poster studio, review boosters and a recovery link — none of it
                 behind a paywall.
@@ -846,7 +848,7 @@ export default async function Home() {
                       <Icon className="h-4 w-4" />
                     </span>
                     <h3 className="mt-3.5 text-[15px] font-bold leading-tight tracking-[-0.01em] text-white">{extra.title}</h3>
-                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/50">{extra.body}</p>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">{extra.body}</p>
                   </div>
                 );
               })}
@@ -870,7 +872,7 @@ export default async function Home() {
               <h2 className="display-xl mt-4 text-[clamp(2.4rem,5.5vw,4rem)]">
                 Pick a mode. <span className="serif-italic">Any mode.</span>
               </h2>
-              <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-ink/55">
+              <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-ink/60">
                 Every mode is included in the free plan. Mix and match across tables, rooms,
                 counters, and windows.
               </p>
@@ -890,8 +892,8 @@ export default async function Home() {
                     <span className="chip chip-glass chip-mono">{mode.tag}</span>
                   </div>
                   <h3 className="relative mt-5 text-xl font-bold tracking-[-0.02em]">{mode.name}</h3>
-                  <p className="relative mt-1.5 text-sm leading-relaxed text-ink/55">{mode.desc}</p>
-                  <div className="relative mt-5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/35 transition-colors group-hover:text-ink/70">
+                  <p className="relative mt-1.5 text-sm leading-relaxed text-ink/60">{mode.desc}</p>
+                  <div className="relative mt-5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60 transition-colors group-hover:text-ink/70">
                     Included free
                     <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
                   </div>
@@ -947,7 +949,7 @@ export default async function Home() {
                   </span>
                 </div>
                 <h3 className="mt-6 text-[1.45rem] font-bold leading-tight tracking-[-0.03em]">{step.title}</h3>
-                <p className="mt-2.5 text-[14px] leading-relaxed text-ink/55">{step.body}</p>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-ink/60">{step.body}</p>
               </div>
             </Reveal>
           ))}
@@ -977,7 +979,7 @@ export default async function Home() {
                   <br />
                   Genuinely.
                 </h2>
-                <p className="mt-5 max-w-md text-[15px] leading-relaxed text-white/55">
+                <p className="mt-5 max-w-md text-[15px] leading-relaxed text-white/60">
                   Not free-for-30-days. Not free-until-you-need-ordering. The whole product is free,
                   because a great menu shouldn&apos;t be a luxury.
                 </p>
@@ -989,7 +991,7 @@ export default async function Home() {
                     Open dashboard
                   </Link>
                 </div>
-                <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.14em] text-white/35">
+                <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.14em] text-white/60">
                   No signup · No credit card · No ads
                 </p>
               </div>
@@ -998,7 +1000,7 @@ export default async function Home() {
                 <div className="glass rounded-[2rem] p-6 text-ink sm:p-8">
                   <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
                     <div>
-                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/45">The only plan</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">The only plan</p>
                       <p className="mt-2 display-xl text-6xl sm:text-7xl">
                         <span className="serif-italic">$</span>0
                       </p>
@@ -1090,7 +1092,7 @@ export default async function Home() {
                   </span>
                   <div>
                     <p className="text-sm font-semibold leading-tight">{t.name}</p>
-                    <p className="text-xs text-ink/45">{t.role}</p>
+                    <p className="text-xs text-ink/60">{t.role}</p>
                   </div>
                 </figcaption>
               </figure>
@@ -1110,7 +1112,7 @@ export default async function Home() {
               <h2 className="display-xl mt-4 text-[clamp(2.4rem,5vw,3.6rem)]">
                 Good <span className="serif-italic">questions.</span>
               </h2>
-              <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-ink/55">
+              <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-ink/60">
                 Still curious? Start building — it&apos;s free and you can&apos;t break anything.
               </p>
               <Link href="/dashboard/onboarding" className="btn-primary mt-6">
@@ -1175,7 +1177,7 @@ export default async function Home() {
           <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
             <div className="max-w-xs">
               <Logo />
-              <p className="mt-3 text-sm leading-relaxed text-ink/50">
+              <p className="mt-3 text-sm leading-relaxed text-ink/60">
                 The free QR menu &amp; ordering platform for restaurants that want to look as good
                 as their food tastes.
               </p>
@@ -1185,7 +1187,7 @@ export default async function Home() {
             </div>
             <div className="flex gap-12 text-sm">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">Product</p>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">Product</p>
                 <ul className="mt-3 space-y-2 text-ink/65">
                   <li><a href="#features" className="transition hover:text-ink">Features</a></li>
                   <li><a href="#modes" className="transition hover:text-ink">QR modes</a></li>
@@ -1194,7 +1196,7 @@ export default async function Home() {
                 </ul>
               </div>
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">Start</p>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">Start</p>
                 <ul className="mt-3 space-y-2 text-ink/65">
                   <li><Link href="/dashboard/onboarding" className="transition hover:text-ink">Create a restaurant</Link></li>
                   <li><Link href="/dashboard" className="transition hover:text-ink">Dashboard</Link></li>
@@ -1204,7 +1206,7 @@ export default async function Home() {
               </div>
             </div>
           </div>
-          <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-ink/[0.07] pt-6 text-xs text-ink/40 sm:flex-row sm:items-center">
+          <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-ink/[0.07] pt-6 text-xs text-ink/60 sm:flex-row sm:items-center">
             <p>© {new Date().getFullYear()} QRMenu. Built for hungry people.</p>
             <p className="font-mono uppercase tracking-[0.14em]">Scan · Salivate · Order</p>
           </div>

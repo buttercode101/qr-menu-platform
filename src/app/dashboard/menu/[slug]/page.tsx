@@ -50,6 +50,21 @@ interface MenuItem {
   sort_order: number;
 }
 
+// Raw shape returned by the API (is_available / is_featured arrive as 0/1 or boolean)
+type MenuItemRaw = {
+  id?: string;
+  name?: string;
+  description?: string | null;
+  price?: number;
+  category_id?: string | null;
+  allergens?: string[];
+  dietary_tags?: string[];
+  photo_url?: string | null;
+  is_available?: number | boolean;
+  is_featured?: number | boolean;
+  sort_order?: number;
+};
+
 interface Menu {
   id: string;
   title: string;
@@ -96,13 +111,18 @@ function parseCsv(value: string): string[] {
   return value.split(',').map(s => s.trim()).filter(Boolean);
 }
 
-function normalizeMenuItems(raw: any[]): MenuItem[] {
+function normalizeMenuItems(raw: MenuItemRaw[]): MenuItem[] {
   return (raw || []).map(i => ({
-    ...i,
+    id: i.id ?? crypto.randomUUID(),
+    name: i.name ?? '',
+    description: i.description ?? null,
+    price: i.price ?? 0,
+    category_id: i.category_id ?? null,
     allergens: normalizeAllergens(i.allergens),
     dietary_tags: normalizeAllergens(i.dietary_tags),
-    is_available: i.is_available !== 0 && i.is_available !== false,
-    is_featured: i.is_featured === 1 || i.is_featured === true,
+    is_available: i.is_available === true || i.is_available === 1,
+    is_featured: i.is_featured === true || i.is_featured === 1,
+    sort_order: i.sort_order ?? 0,
   }));
 }
 
@@ -198,8 +218,8 @@ export default function MenuEditorPage() {
         const itemsRes = await fetch(`/api/restaurants/${slug}/menu/${menuId}/items`);
         const itemsData = await itemsRes.json();
         setItems(normalizeMenuItems(itemsData.items || []));
-      } catch (err: any) {
-        setError(err.message || 'Failed to load menu');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load menu');
       } finally {
         setLoading(false);
       }
@@ -705,9 +725,9 @@ export default function MenuEditorPage() {
             </p>
             <h1 className="mt-2 text-[clamp(2rem,4.5vw,3rem)] font-bold leading-none tracking-[-0.045em]">
               {menu?.title || 'Your menu'}
-              <span className="serif-italic font-normal text-ink/40">, in progress.</span>
+              <span className="serif-italic font-normal text-ink/60">, in progress.</span>
             </h1>
-            <p className="mt-2 text-sm text-ink/50">
+            <p className="mt-2 text-sm text-ink/60">
               {menu?.description || 'Add dishes, set prices, flag allergens — changes go live instantly.'}
             </p>
           </div>
@@ -737,7 +757,7 @@ export default function MenuEditorPage() {
             <div className="card rounded-[1.8rem] p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight">
-                  <Layers className="h-4 w-4 text-ink/50" /> Categories
+                  <Layers className="h-4 w-4 text-ink/60" /> Categories
                 </h2>
                 <button
                   onClick={() => setCatFormOpen(v => !v)}
@@ -750,7 +770,7 @@ export default function MenuEditorPage() {
               </div>
 
               {categories.length === 0 ? (
-                <p className="rounded-2xl bg-ink/[0.04] p-3 text-xs leading-relaxed text-ink/50">
+                <p className="rounded-2xl bg-ink/[0.04] p-3 text-xs leading-relaxed text-ink/60">
                   No categories yet. Add your first one to start placing dishes.
                 </p>
               ) : (
@@ -771,7 +791,7 @@ export default function MenuEditorPage() {
                         <span className="truncate">{cat.name}</span>
                         <span
                           className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-                            active ? 'bg-lime text-ink' : 'bg-ink/[0.06] text-ink/50'
+                            active ? 'bg-lime text-ink' : 'bg-ink/[0.06] text-ink/60'
                           }`}
                         >
                           {count}
@@ -825,11 +845,11 @@ export default function MenuEditorPage() {
               />
               <div className="relative mb-4 flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                     Adding to {currentCategory ? `“${currentCategory.name}”` : 'your menu'}
                   </p>
                   <h2 className="mt-1 flex items-center gap-2 text-xl font-bold tracking-[-0.02em]">
-                    <Plus className="h-5 w-5 text-ink/40" /> New dish
+                    <Plus className="h-5 w-5 text-ink/60" /> New dish
                   </h2>
                 </div>
                 <span className="hidden h-11 w-11 items-center justify-center rounded-[30%] bg-ink text-lime sm:flex">
@@ -852,7 +872,7 @@ export default function MenuEditorPage() {
                 <div>
                   <label htmlFor="item-price" className="label">Price</label>
                   <div className="relative">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/35">{currencySymbol(currency)}</span>
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/60">{currencySymbol(currency)}</span>
                     <input
                       id="item-price"
                       type="number"
@@ -869,7 +889,7 @@ export default function MenuEditorPage() {
 
               <div className="relative mt-3.5">
                 <label htmlFor="item-desc" className="label">
-                  Description <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                  Description <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                 </label>
                 <input
                   id="item-desc"
@@ -883,7 +903,7 @@ export default function MenuEditorPage() {
 
               <div className="relative mt-3.5">
                 <label htmlFor="item-allergens" className="label">
-                  Allergens <span className="normal-case tracking-normal text-ink/35">(comma-separated)</span>
+                  Allergens <span className="normal-case tracking-normal text-ink/60">(comma-separated)</span>
                 </label>
                 <input
                   id="item-allergens"
@@ -915,7 +935,7 @@ export default function MenuEditorPage() {
               </div>
 
               <div className="relative mt-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[11px] text-ink/40">Dishes appear on your live menu the moment you add them.</p>
+                <p className="text-[11px] text-ink/60">Dishes appear on your live menu the moment you add them.</p>
                 <button
                   onClick={createItem}
                   disabled={saving || !newItemName.trim() || !newItemPrice || !activeCategory}
@@ -938,12 +958,12 @@ export default function MenuEditorPage() {
               <div className="mb-3 flex items-end justify-between px-1">
                 <h2 className="text-xl font-bold tracking-[-0.02em]">
                   {currentCategory ? currentCategory.name : 'Dishes'}
-                  <span className="ml-2 font-mono text-[11px] font-normal uppercase tracking-[0.12em] text-ink/35">
+                  <span className="ml-2 font-mono text-[11px] font-normal uppercase tracking-[0.12em] text-ink/60">
                     {activeItems.length} item{activeItems.length === 1 ? '' : 's'}
                   </span>
                 </h2>
                 {currentCategory?.description && (
-                  <span className="hidden text-xs text-ink/45 sm:block">{currentCategory.description}</span>
+                  <span className="hidden text-xs text-ink/60 sm:block">{currentCategory.description}</span>
                 )}
               </div>
 
@@ -953,7 +973,7 @@ export default function MenuEditorPage() {
                     <Layers className="h-6 w-6" />
                   </span>
                   <p className="mt-4 font-bold">Start with a category.</p>
-                  <p className="mt-1 max-w-xs text-sm text-ink/50">
+                  <p className="mt-1 max-w-xs text-sm text-ink/60">
                     Think appetizers, mains, drinks, dessert. You can rename things anytime.
                   </p>
                 </div>
@@ -963,7 +983,7 @@ export default function MenuEditorPage() {
                     <UtensilsCrossed className="h-6 w-6" />
                   </span>
                   <p className="mt-4 font-bold">Nothing in “{currentCategory?.name}” yet.</p>
-                  <p className="mt-1 max-w-xs text-sm text-ink/50">
+                  <p className="mt-1 max-w-xs text-sm text-ink/60">
                     Add your first dish above — it takes about ten seconds.
                   </p>
                 </div>
@@ -978,6 +998,7 @@ export default function MenuEditorPage() {
                       style={{ animationDelay: `${Math.min(idx * 40, 240)}ms` }}
                     >
                       {item.photo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                         <img
                           src={item.photo_url}
                           alt=""
@@ -1005,12 +1026,12 @@ export default function MenuEditorPage() {
                           )}
                         </div>
                         {item.description && (
-                          <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-ink/50">{item.description}</p>
+                          <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-ink/60">{item.description}</p>
                         )}
                         {item.allergens.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-1">
                             {item.allergens.map(a => (
-                              <span key={a} className="rounded-full bg-coral-soft px-2 py-0.5 text-[10px] font-semibold text-[#c53c1f]">
+                              <span key={a} className="rounded-full bg-coral-soft px-2 py-0.5 text-[10px] font-semibold text-[#b13217]">
                                 {a}
                               </span>
                             ))}
@@ -1022,7 +1043,7 @@ export default function MenuEditorPage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => openEdit(item)}
-                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/50 ring-1 ring-ink/[0.07] transition hover:bg-ink hover:text-lime active:scale-95"
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/60 ring-1 ring-ink/[0.07] transition hover:bg-ink hover:text-lime active:scale-95"
                             aria-label={`Edit ${item.name}`}
                             title="Edit dish"
                           >
@@ -1035,7 +1056,7 @@ export default function MenuEditorPage() {
                             className={`flex h-10 w-10 items-center justify-center rounded-full ring-1 transition active:scale-95 disabled:opacity-50 ${
                               item.is_featured
                                 ? 'bg-lime text-ink ring-ink/20'
-                                : 'bg-white/60 text-ink/50 ring-ink/[0.07] hover:bg-ink hover:text-lime'
+                                : 'bg-white/60 text-ink/60 ring-ink/[0.07] hover:bg-ink hover:text-lime'
                             }`}
                             aria-label={
                               item.is_featured
@@ -1049,7 +1070,7 @@ export default function MenuEditorPage() {
                           <button
                             onClick={() => duplicateItem(item)}
                             disabled={updatingId === item.id}
-                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/50 ring-1 ring-ink/[0.07] transition hover:bg-ink hover:text-lime active:scale-95 disabled:opacity-50"
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/60 ring-1 ring-ink/[0.07] transition hover:bg-ink hover:text-lime active:scale-95 disabled:opacity-50"
                             aria-label={`Duplicate ${item.name}`}
                             title="Duplicate dish"
                           >
@@ -1057,7 +1078,7 @@ export default function MenuEditorPage() {
                           </button>
                           <button
                             onClick={() => deleteItem(item.id)}
-                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/45 ring-1 ring-ink/[0.07] transition hover:bg-coral hover:text-white active:scale-95"
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink/60 ring-1 ring-ink/[0.07] transition hover:bg-coral hover:text-white active:scale-95"
                             aria-label={`Delete ${item.name}`}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -1070,7 +1091,7 @@ export default function MenuEditorPage() {
                           className={`flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold transition active:scale-95 disabled:opacity-50 ${
                             item.is_available
                               ? 'bg-lime/80 text-ink ring-1 ring-ink/10'
-                              : 'bg-ink/[0.06] text-ink/55'
+                              : 'bg-ink/[0.06] text-ink/60'
                           }`}
                           title={item.is_available ? 'Mark as sold out / hidden' : 'Mark as available'}
                         >
@@ -1088,8 +1109,8 @@ export default function MenuEditorPage() {
           {/* RIGHT: Live phone preview */}
           <aside className="hidden xl:sticky xl:top-24 xl:block xl:self-start">
             <div className="mb-3 flex items-center justify-between px-1">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">Live preview</p>
-              <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/40">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">Live preview</p>
+              <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink/60">
                 <span className="h-1.5 w-1.5 rounded-full bg-lime animate-pulse-dot" /> Synced
               </span>
             </div>
@@ -1103,7 +1124,7 @@ export default function MenuEditorPage() {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-[12px] font-bold leading-tight">{restaurantName || 'Your restaurant'}</p>
-                    <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-ink/40">Digital menu</p>
+                    <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-ink/60">Digital menu</p>
                   </div>
                   <span className="ml-auto flex h-7 w-7 items-center justify-center rounded-full bg-ink text-lime">
                     <Sparkles className="h-3 w-3" />
@@ -1111,7 +1132,7 @@ export default function MenuEditorPage() {
                 </div>
                 {/* preview body */}
                 <div className="max-h-[380px] overflow-y-auto px-3.5 py-3.5">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink/35">
+                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink/60">
                     {previewCategory?.name || 'Menu'}
                   </p>
                   <h3 className="mt-1 text-[22px] font-bold leading-[0.98] tracking-[-0.04em]">
@@ -1122,6 +1143,7 @@ export default function MenuEditorPage() {
                     {(previewCategory ? items.filter(i => i.category_id === previewCategory.id) : []).map(item => (
                       <div key={item.id} className="flex items-center gap-2 rounded-2xl bg-white/80 p-2 shadow-[0_1px_0_rgba(11,11,12,0.04)]">
                         {item.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                           <img
                             src={item.photo_url}
                             alt=""
@@ -1137,13 +1159,13 @@ export default function MenuEditorPage() {
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-bold leading-tight">{item.name}</p>
-                          {item.description && <p className="truncate text-[9px] text-ink/45">{item.description}</p>}
+                          {item.description && <p className="truncate text-[9px] text-ink/60">{item.description}</p>}
                         </div>
                         <span className="text-[11px] font-bold" dir="ltr">{formatMoney(Number(item.price), currency)}</span>
                       </div>
                     ))}
                     {previewCategory && items.filter(i => i.category_id === previewCategory.id).length === 0 && (
-                      <p className="rounded-2xl border border-dashed border-ink/10 px-3 py-5 text-center text-[11px] text-ink/40">
+                      <p className="rounded-2xl border border-dashed border-ink/10 px-3 py-5 text-center text-[11px] text-ink/60">
                         Dishes you add will appear here.
                       </p>
                     )}
@@ -1158,7 +1180,7 @@ export default function MenuEditorPage() {
                 </div>
               </div>
             </div>
-            <p className="mt-3 px-2 text-center text-[11px] leading-relaxed text-ink/40">
+            <p className="mt-3 px-2 text-center text-[11px] leading-relaxed text-ink/60">
               This is what customers see when they scan your QR code.
             </p>
           </aside>
@@ -1181,7 +1203,7 @@ export default function MenuEditorPage() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                   {currentCategory?.name || 'Menu'}
                 </p>
                 <h2 className="mt-1 flex items-center gap-2 text-2xl font-bold tracking-[-0.03em]">
@@ -1212,7 +1234,7 @@ export default function MenuEditorPage() {
               <div>
                 <label htmlFor="edit-price" className="label">Price</label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/35">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink/60">
                     {currencySymbol(currency)}
                   </span>
                   <input
@@ -1231,7 +1253,7 @@ export default function MenuEditorPage() {
             <div className="mt-3.5">
               <label htmlFor="edit-desc" className="label">
                 Description{' '}
-                <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                <span className="normal-case tracking-normal text-ink/60">(optional)</span>
               </label>
               <textarea
                 id="edit-desc"
@@ -1247,7 +1269,7 @@ export default function MenuEditorPage() {
               <div>
                 <label htmlFor="edit-allergens" className="label">
                   Allergens{' '}
-                  <span className="normal-case tracking-normal text-ink/35">(comma-separated)</span>
+                  <span className="normal-case tracking-normal text-ink/60">(comma-separated)</span>
                 </label>
                 <input
                   id="edit-allergens"
@@ -1261,7 +1283,7 @@ export default function MenuEditorPage() {
               <div>
                 <label htmlFor="edit-dietary" className="label">
                   Dietary tags{' '}
-                  <span className="normal-case tracking-normal text-ink/35">(comma-separated)</span>
+                  <span className="normal-case tracking-normal text-ink/60">(comma-separated)</span>
                 </label>
                 <input
                   id="edit-dietary"
@@ -1277,13 +1299,13 @@ export default function MenuEditorPage() {
             <div className="mt-4">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="label !mb-0">
-                  Dish photo <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                  Dish photo <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                 </span>
                 {editForm.photo_url && (
                   <button
                     type="button"
                     onClick={() => setEditForm(f => ({ ...f, photo_url: '' }))}
-                    className="text-[11.5px] font-semibold text-ink/45 underline decoration-ink/20 underline-offset-2 transition hover:text-coral"
+                    className="text-[11.5px] font-semibold text-ink/60 underline decoration-ink/20 underline-offset-2 transition hover:text-coral"
                   >
                     Remove photo
                   </button>
@@ -1293,19 +1315,20 @@ export default function MenuEditorPage() {
               <div className="rounded-[1.4rem] border border-ink/[0.08] bg-white/55 p-3">
                 <div className="flex items-center gap-3">
                   {editForm.photo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                     <img
                       src={editForm.photo_url}
                       alt="Dish preview"
                       className="h-16 w-16 shrink-0 rounded-2xl object-cover shadow-sm"
                     />
                   ) : (
-                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-ink/[0.06] text-ink/35">
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-ink/[0.06] text-ink/60">
                       <ImageIcon className="h-6 w-6" />
                     </span>
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="text-[12.5px] font-bold leading-tight">Upload or pick a photo</p>
-                    <p className="mt-0.5 text-[11px] leading-snug text-ink/45">
+                    <p className="mt-0.5 text-[11px] leading-snug text-ink/60">
                       JPG, PNG or WebP up to 4 MB — or use a dish from the library below.
                     </p>
                     <button
@@ -1348,6 +1371,7 @@ export default function MenuEditorPage() {
                             active ? 'ring-2 ring-ink ring-offset-1' : 'hover:opacity-85'
                           }`}
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy */}
                           <img src={photo.url} alt="" className="h-full w-full object-cover" />
                           {active && (
                             <span className="absolute end-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-ink text-lime">
@@ -1441,7 +1465,7 @@ export default function MenuEditorPage() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                   Built-in templates
                 </p>
                 <h2 className="mt-1 text-2xl font-bold tracking-[-0.03em]">
@@ -1456,7 +1480,7 @@ export default function MenuEditorPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-ink/50">
+            <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-ink/60">
               Add a chef-tested menu skeleton with categories, descriptions, allergens and dish
               photos. Everything is copied into your menu and stays fully editable.
             </p>
@@ -1471,6 +1495,7 @@ export default function MenuEditorPage() {
                     className="group flex flex-col overflow-hidden rounded-[1.5rem] border border-ink/[0.08] bg-white/60 shadow-[0_12px_34px_-24px_rgba(11,11,12,0.35)]"
                   >
                     <div className="relative h-28 overflow-hidden bg-ink/10">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy */}
                       <img
                         src={starter.cover}
                         alt=""
@@ -1489,7 +1514,7 @@ export default function MenuEditorPage() {
                           {dishCount} dishes
                         </span>
                       </div>
-                      <p className="mt-1 text-[12px] leading-snug text-ink/50">{starter.description}</p>
+                      <p className="mt-1 text-[12px] leading-snug text-ink/60">{starter.description}</p>
                       <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink/[0.06] pt-3">
                         <div className="flex -space-x-1.5">
                           {starter.categories
@@ -1497,6 +1522,7 @@ export default function MenuEditorPage() {
                             .filter(i => i.photo_url)
                             .slice(0, 4)
                             .map((it, i) => (
+                              // eslint-disable-next-line @next/next/no-img-element -- dynamic uploads and dish photos are served through the uploads proxy
                               <img
                                 key={`${it.name}-${i}`}
                                 src={it.photo_url}
@@ -1527,7 +1553,7 @@ export default function MenuEditorPage() {
                 );
               })}
             </div>
-            <p className="mt-4 text-center text-[11px] text-ink/40">
+            <p className="mt-4 text-center text-[11px] text-ink/60">
               Adding a starter menu appends to your existing menu — nothing is overwritten.
             </p>
           </div>
@@ -1550,7 +1576,7 @@ export default function MenuEditorPage() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">
                   Bulk import
                 </p>
                 <h2 className="mt-1 text-2xl font-bold tracking-[-0.03em]">
@@ -1566,7 +1592,7 @@ export default function MenuEditorPage() {
               </button>
             </div>
 
-            <p className="mt-2 text-[13px] leading-relaxed text-ink/50">
+            <p className="mt-2 text-[13px] leading-relaxed text-ink/60">
               Upload your printed menu as a PDF — or drop in text copied from a doc, website or
               notes app. We&apos;ll pull out categories, dishes, descriptions and prices, then you
               review before importing.
@@ -1601,7 +1627,7 @@ export default function MenuEditorPage() {
                   <p className="text-[13px] font-semibold">
                     {importProgress || 'Reading your menu…'}
                   </p>
-                  <p className="text-[11.5px] text-ink/45">This happens on your device — nothing is uploaded.</p>
+                  <p className="text-[11.5px] text-ink/60">This happens on your device — nothing is uploaded.</p>
                 </div>
               ) : (
                 <>
@@ -1617,7 +1643,7 @@ export default function MenuEditorPage() {
                       'Upload a PDF, TXT or CSV menu'
                     )}
                   </p>
-                  <p className="mt-0.5 text-[11.5px] text-ink/45">Drag &amp; drop, or choose a file (max 12 MB)</p>
+                  <p className="mt-0.5 text-[11.5px] text-ink/60">Drag &amp; drop, or choose a file (max 12 MB)</p>
                   <label
                     htmlFor="import-file"
                     role="button"
@@ -1636,7 +1662,7 @@ export default function MenuEditorPage() {
                   {importFileError}
                 </p>
               )}
-              <p className="mt-3 text-[10.5px] leading-snug text-ink/35">
+              <p className="mt-3 text-[10.5px] leading-snug text-ink/60">
                 Text-based PDFs work best. Scanned photos of menus can&apos;t be read — paste the text instead.
               </p>
             </div>
@@ -1644,12 +1670,12 @@ export default function MenuEditorPage() {
             <div className="mt-4">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label htmlFor="import-text" className="label !mb-0">
-                  Your menu text <span className="normal-case tracking-normal text-ink/35">— editable</span>
+                  Your menu text <span className="normal-case tracking-normal text-ink/60">— editable</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => setImportText(SAMPLE_MENU_TEXT)}
-                  className="text-[11.5px] font-semibold text-ink/50 underline decoration-ink/20 underline-offset-2 transition hover:text-ink"
+                  className="text-[11.5px] font-semibold text-ink/60 underline decoration-ink/20 underline-offset-2 transition hover:text-ink"
                 >
                   Load sample
                 </button>
@@ -1677,7 +1703,7 @@ export default function MenuEditorPage() {
                       <span className="chip chip-ink chip-mono !text-[10px]">
                         {parsedImport.itemCount} dish{parsedImport.itemCount === 1 ? '' : 'es'}
                       </span>
-                      <span className="ms-auto text-[11px] text-ink/40">Preview</span>
+                      <span className="ms-auto text-[11px] text-ink/60">Preview</span>
                     </div>
                     <div className="no-scrollbar mt-2.5 max-h-36 space-y-2 overflow-y-auto pe-1">
                       {parsedImport.categories.map(cat => (
@@ -1685,7 +1711,7 @@ export default function MenuEditorPage() {
                           <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-ink/60">
                             {cat.name}
                           </p>
-                          <p className="mt-0.5 text-[12px] leading-relaxed text-ink/50">
+                          <p className="mt-0.5 text-[12px] leading-relaxed text-ink/60">
                             {cat.items
                               .slice(0, 4)
                               .map(it => `${it.name} · ${formatMoney(it.price, currency)}`)
@@ -1697,7 +1723,7 @@ export default function MenuEditorPage() {
                     </div>
                   </>
                 ) : (
-                  <p className="text-[12.5px] leading-relaxed text-ink/50">
+                  <p className="text-[12.5px] leading-relaxed text-ink/60">
                     No priced dishes found yet. Make sure each dish line ends with a price, like
                     “Margherita Pizza 12.50”.
                   </p>

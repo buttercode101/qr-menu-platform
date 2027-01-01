@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import AuthShell from '@/components/AuthShell';
 import { showSuccess } from '@/lib/toast';
 import { KeyRound, ArrowRight, ShieldCheck } from 'lucide-react';
 
 function RecoverInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialKey = searchParams.get('key') || '';
   const [key, setKey] = useState(initialKey);
@@ -46,17 +47,21 @@ function RecoverInner() {
       setRestored(data.restaurants || []);
       showSuccess('Welcome back — your menus are restored.');
       setTimeout(() => {
-        window.location.href = '/dashboard';
+        router.replace('/dashboard');
+        router.refresh();
       }, 900);
     } catch {
       setError('Network error — please try again.');
     } finally {
-      setLoading(false);
+      setTimeout(() => setLoading(false), 0);
     }
   }
 
   useEffect(() => {
-    if (initialKey) restore(initialKey);
+    if (initialKey) {
+      const t = setTimeout(() => restore(initialKey), 0);
+      return () => clearTimeout(t);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -69,7 +74,7 @@ function RecoverInner() {
         <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
           Welcome <span className="serif-italic font-normal">back.</span>
         </h2>
-        <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink/50">
+        <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink/60">
           Paste the private recovery link from your settings page to bring your menus back on
           this device. No account, no password.
         </p>
@@ -81,7 +86,7 @@ function RecoverInner() {
             <ShieldCheck className="h-5 w-5" />
           </span>
           <p className="mt-3 font-bold">Access restored.</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-ink/55">
+          <p className="mt-1 text-[13px] leading-relaxed text-ink/60">
             {restored.length === 1
               ? `“${restored[0].name}” is back in your dashboard.`
               : `${restored.length} restaurants are back in your dashboard.`}{' '}
@@ -101,7 +106,7 @@ function RecoverInner() {
         >
           {error && (
             <div
-              className="rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]"
+              className="rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]"
               role="alert"
             >
               {error}
@@ -130,7 +135,7 @@ function RecoverInner() {
         </form>
       )}
 
-      <p className="mt-6 text-center text-[12.5px] text-ink/45">
+      <p className="mt-6 text-center text-[12.5px] text-ink/60">
         Don&apos;t have a link yet?{' '}
         <Link href="/dashboard" className="font-semibold text-ink underline decoration-ink/20 underline-offset-2 hover:decoration-ink">
           Open your dashboard

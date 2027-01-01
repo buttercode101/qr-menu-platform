@@ -1,12 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { showSuccess } from '@/lib/toast';
 import Link from 'next/link';
 import AuthShell from '@/components/AuthShell';
 import { ArrowRight } from 'lucide-react';
 
 export default function SignupPage() {
+  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,7 +29,8 @@ export default function SignupPage() {
 
       if (response.ok) {
         showSuccess('Welcome aboard! Your restaurant is ready to roll.');
-        window.location.href = '/dashboard';
+        router.replace('/dashboard');
+        router.refresh();
       } else {
         const data = await response.json().catch(() => ({}));
         setError(data.error || 'Signup failed');
@@ -48,13 +51,13 @@ export default function SignupPage() {
         <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
           Get started, <span className="serif-italic font-normal">free.</span>
         </h2>
-        <p className="mt-2 text-sm text-ink/50">
+        <p className="mt-2 text-sm text-ink/60">
           Accounts are optional — they just sync your menu across devices.
         </p>
       </div>
 
       {error && (
-        <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]" role="alert">
+        <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]" role="alert">
           {error}
         </div>
       )}
@@ -62,7 +65,7 @@ export default function SignupPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="name" className="label">
-            Your name <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+            Your name <span className="normal-case tracking-normal text-ink/60">(optional)</span>
           </label>
           <input
             id="name"
@@ -124,7 +127,7 @@ export default function SignupPage() {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-ink/50">
+      <p className="mt-6 text-center text-sm text-ink/60">
         Already have an account?{' '}
         <Link href="/login" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4 hover:decoration-ink">
           Log in

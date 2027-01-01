@@ -53,3 +53,13 @@ export function tooMany(retryAfter: number) {
     }
   );
 }
+
+/**
+ * One-shot guard: returns a 429 Response when the client is over the limit.
+ * Returns null when the request may proceed. Call before doing any work.
+ */
+export function rateLimited(request: Request, scope: string, limit = 20, windowMs = 60_000): Response | null {
+  const result = rateLimit(request, scope, limit, windowMs);
+  if (result.ok) return null;
+  return tooMany(result.retryAfter);
+}

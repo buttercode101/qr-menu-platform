@@ -17,12 +17,14 @@ export default function Reveal({ children, delay = 0, className = '' }: RevealPr
     const el = ref.current;
     if (!el) return;
 
+    const reveal = () => setVisible(true);
+
     // Respect reduced motion — never leave content hidden.
     if (
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     ) {
-      setVisible(true);
+      reveal();
       return;
     }
 
@@ -30,19 +32,19 @@ export default function Reveal({ children, delay = 0, className = '' }: RevealPr
     const rect = el.getBoundingClientRect();
     const vh = window.innerHeight || document.documentElement.clientHeight;
     if (rect.top < vh * 0.95) {
-      setVisible(true);
+      reveal();
       return;
     }
 
     if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
+      reveal();
       return;
     }
 
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setVisible(true);
+          reveal();
           io.disconnect();
         }
       },
@@ -52,7 +54,7 @@ export default function Reveal({ children, delay = 0, className = '' }: RevealPr
 
     // Safety net: if the observer hasn't fired within 2.5s (e.g. a fast
     // programmatic scroll or a tall block), reveal so content is never lost.
-    const fallback = window.setTimeout(() => setVisible(true), 2500);
+    const fallback = window.setTimeout(reveal, 2500);
 
     return () => {
       io.disconnect();

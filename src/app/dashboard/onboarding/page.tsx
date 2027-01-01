@@ -80,7 +80,7 @@ export default function OnboardingPage() {
               <br />
               on the <span className="serif-italic font-normal text-lime">menu.</span>
             </h1>
-            <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/55">
+            <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
               Just a restaurant name is required. Everything else is optional — you can polish it
               later. No signup, no card, no catch.
             </p>
@@ -105,11 +105,11 @@ export default function OnboardingPage() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold text-white">Truffle Smash Burger</p>
-                <p className="text-[11px] text-white/40">Main menu · Featured</p>
+                <p className="text-[11px] text-white/60">Main menu · Featured</p>
               </div>
               <span className="rounded-full bg-lime px-3 py-1.5 text-[12px] font-bold text-ink">$14.50</span>
             </div>
-            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/30">
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-white/60">
               A little taste of what you&apos;re about to build
             </p>
           </div>
@@ -121,7 +121,7 @@ export default function OnboardingPage() {
             <Logo size="sm" />
             <Link
               href="/"
-              className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink/55 transition hover:bg-ink/5 hover:text-ink"
+              className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink/60 transition hover:bg-ink/5 hover:text-ink"
             >
               ← Home
             </Link>
@@ -133,7 +133,7 @@ export default function OnboardingPage() {
             <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
               The basics, <span className="serif-italic font-normal">please.</span>
             </h2>
-            <p className="mt-2 text-sm text-ink/50">
+            <p className="mt-2 text-sm text-ink/60">
               Only the name is required. We&apos;ll remember this browser — no login needed.
             </p>
             <p className="mt-3 flex items-start gap-2 rounded-2xl bg-lime/25 px-3 py-2 text-[12.5px] leading-snug text-ink/70 lg:hidden">
@@ -143,7 +143,7 @@ export default function OnboardingPage() {
           </div>
 
           {error && (
-            <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]" role="alert">
+            <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]" role="alert">
               {error}
             </div>
           )}
@@ -167,7 +167,7 @@ export default function OnboardingPage() {
 
             <div>
               <label htmlFor="restaurant-desc" className="label">
-                Description <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                Description <span className="normal-case tracking-normal text-ink/60">(optional)</span>
               </label>
               <textarea
                 id="restaurant-desc"
@@ -181,7 +181,7 @@ export default function OnboardingPage() {
 
             <div>
               <label htmlFor="restaurant-address" className="label">
-                Address <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                Address <span className="normal-case tracking-normal text-ink/60">(optional)</span>
               </label>
               <input
                 id="restaurant-address"
@@ -196,7 +196,7 @@ export default function OnboardingPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="restaurant-city" className="label">
-                  City <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                  City <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                 </label>
                 <input
                   id="restaurant-city"
@@ -209,7 +209,7 @@ export default function OnboardingPage() {
               </div>
               <div>
                 <label htmlFor="restaurant-phone" className="label">
-                  Phone <span className="normal-case tracking-normal text-ink/35">(optional)</span>
+                  Phone <span className="normal-case tracking-normal text-ink/60">(optional)</span>
                 </label>
                 <input
                   id="restaurant-phone"
@@ -241,14 +241,14 @@ export default function OnboardingPage() {
                 </>
               )}
             </button>
-            <p className="text-center text-xs leading-relaxed text-ink/40">
+            <p className="text-center text-xs leading-relaxed text-ink/60">
               By continuing you agree to absolutely nothing — it&apos;s free and there&apos;s no
               account to create.
             </p>
           </form>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink/[0.07] pt-4 text-[12.5px]">
-            <Link href="/dashboard" className="inline-flex min-h-10 items-center gap-1 font-medium text-ink/55 transition hover:text-ink">
+            <Link href="/dashboard" className="inline-flex min-h-10 items-center gap-1 font-medium text-ink/60 transition hover:text-ink">
               ← Back to dashboard
             </Link>
             <Link href="/login" className="inline-flex min-h-10 items-center gap-1 font-semibold text-ink transition hover:underline">

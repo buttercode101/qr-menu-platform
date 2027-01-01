@@ -1,12 +1,17 @@
+// API route for recover
 import { NextRequest, NextResponse } from 'next/server';
 import { getAll, syncDatabase } from '@/lib/db';
+import { rateLimited } from '@/lib/rate-limit';
 
-// POST /api/auth/recover — swap a saved recovery key for the owner_key cookie.
 export async function POST(request: NextRequest) {
   await syncDatabase();
+  const limited = rateLimited(request, 'auth:recover', 5, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await request.json().catch(() => ({}));
     const key = typeof body.key === 'string' ? body.key.trim() : '';
+
     if (!key || key.length < 16 || key.length > 100) {
       return NextResponse.json({ error: 'That recovery key doesn’t look right.' }, { status: 400 });
     }

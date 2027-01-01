@@ -70,7 +70,7 @@ export default function QRPage() {
   const [generating, setGenerating] = useState(false);
   const [latest, setLatest] = useState<{ id: string; mode: string; target_url: string; qr_url: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [origin, setOrigin] = useState('');
+  const [origin] = useState<string>(() => (typeof window !== 'undefined' ? window.location.origin : ''));
   const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -99,8 +99,7 @@ export default function QRPage() {
   // Pre-fill the live menu URL once we know the origin
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      setOrigin(window.location.origin);
-      setTargetUrl(prev => prev || `${window.location.origin}/m/${slug}?mode=${mode}`);
+      setTimeout(() => setTargetUrl(prev => prev || `${window.location.origin}/m/${slug}?mode=${mode}`), 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -244,7 +243,7 @@ export default function QRPage() {
               <QrCode className="h-6 w-6" />
             </span>
             <p className="mt-4 text-lg font-bold">{error}</p>
-            <p className="mt-1 text-sm text-ink/50">
+            <p className="mt-1 text-sm text-ink/60">
               QR codes live inside the dashboard for the restaurant that created them.
             </p>
             <button onClick={() => router.push('/dashboard')} className="btn-dark btn-sm mt-5">
@@ -264,7 +263,7 @@ export default function QRPage() {
             <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.4rem)] font-bold leading-[0.95] tracking-[-0.045em]">
               Six ways to get <span className="serif-italic font-normal">scanned.</span>
             </h1>
-            <p className="mt-3 text-sm leading-relaxed text-ink/55 sm:text-[15px]">
+            <p className="mt-3 text-sm leading-relaxed text-ink/60 sm:text-[15px]">
               Pick a mode, point it at your menu, and print it on everything. Every QR code is
               free, unlimited, and ready to download.
             </p>
@@ -278,7 +277,7 @@ export default function QRPage() {
         </div>
 
         {error && (
-          <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]">
+          <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]">
             {error}
           </div>
         )}
@@ -292,7 +291,7 @@ export default function QRPage() {
             />
             <div className="relative mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold tracking-[-0.02em]">1. Pick a QR mode</h2>
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/35">All free</span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/60">All free</span>
             </div>
 
             <div className="relative grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -325,7 +324,7 @@ export default function QRPage() {
                       <span className={`block text-[12px] font-bold leading-tight sm:text-[12.5px] ${active ? 'text-lime' : ''}`}>
                         {m.label}
                       </span>
-                      <span className={`mt-0.5 block truncate text-[10px] leading-tight ${active ? 'text-white/45' : 'text-ink/45'}`}>
+                      <span className={`mt-0.5 block truncate text-[10px] leading-tight ${active ? 'text-white/60' : 'text-ink/60'}`}>
                         {m.desc}
                       </span>
                     </span>
@@ -347,7 +346,7 @@ export default function QRPage() {
             <div className="relative">
               <label htmlFor="qr-url" className="label">Target URL</label>
               <div className="relative">
-                <Link2 className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/30" />
+                <Link2 className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/60" />
                 <input
                   id="qr-url"
                   type="url"
@@ -357,13 +356,13 @@ export default function QRPage() {
                   className="input-field !py-3.5 !pl-11"
                 />
               </div>
-              <p className="mt-1.5 text-[11.5px] text-ink/40">
+              <p className="mt-1.5 text-[11.5px] text-ink/60">
                 Defaults to your live menu with the <span className="font-semibold text-ink/60">{selectedMode.label}</span> mode baked in.
               </p>
             </div>
 
             {genError && (
-              <div className="relative mt-3 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]">
+              <div className="relative mt-3 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]">
                 {genError}
               </div>
             )}
@@ -388,7 +387,7 @@ export default function QRPage() {
                   </>
                 )}
               </button>
-              <p className="text-[11.5px] leading-snug text-ink/40">
+              <p className="text-[11.5px] leading-snug text-ink/60">
                 PNG · 512px · print-ready. Unlimited codes, no watermark.
               </p>
             </div>
@@ -402,7 +401,7 @@ export default function QRPage() {
               style={{ background: 'radial-gradient(circle, #6c5cff55, transparent 70%)' }}
             />
             <div className="relative flex items-center justify-between">
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/45">Your QR code</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/60">Your QR code</p>
               <span className="chip chip-lime chip-mono">
                 <span className="h-1.5 w-1.5 rounded-full bg-ink" /> Ready to scan
               </span>
@@ -418,7 +417,7 @@ export default function QRPage() {
                     <span className="flex h-16 w-16 items-center justify-center rounded-[30%] bg-ink text-lime">
                       <ScanLine className="h-7 w-7" />
                     </span>
-                    <p className="mt-3 px-4 text-[11px] font-medium leading-snug text-ink/45">
+                    <p className="mt-3 px-4 text-[11px] font-medium leading-snug text-ink/60">
                       Your QR code will appear here after you generate it.
                     </p>
                   </div>
@@ -434,10 +433,10 @@ export default function QRPage() {
             {featured ? (
               <div className="relative mt-5 space-y-2.5">
                 <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-2.5">
-                  <span className="text-[11px] text-white/45">Mode</span>
+                  <span className="text-[11px] text-white/60">Mode</span>
                   <span className="text-[12px] font-semibold text-lime">{MODE_LABEL[featured.mode] || featured.mode}</span>
                 </div>
-                <p className="truncate rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-2.5 font-mono text-[10.5px] text-white/55">
+                <p className="truncate rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-2.5 font-mono text-[10.5px] text-white/60">
                   {featured.target_url}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -458,7 +457,7 @@ export default function QRPage() {
                 </div>
               </div>
             ) : (
-              <p className="relative mt-5 text-center text-[12px] leading-relaxed text-white/40">
+              <p className="relative mt-5 text-center text-[12px] leading-relaxed text-white/60">
                 Pick a mode, paste your link, hit generate. It&apos;ll show up here instantly.
               </p>
             )}
@@ -473,7 +472,7 @@ export default function QRPage() {
                 <span className="h-1.5 w-1.5 rounded-full bg-violet" /> Your collection
               </p>
               <h2 className="mt-2 text-2xl font-bold tracking-[-0.03em]">
-                Saved QR codes <span className="font-mono text-sm font-normal text-ink/35">({qrCodes.length})</span>
+                Saved QR codes <span className="font-mono text-sm font-normal text-ink/60">({qrCodes.length})</span>
               </h2>
             </div>
           </div>
@@ -490,7 +489,7 @@ export default function QRPage() {
                 <QrCode className="h-7 w-7" />
               </span>
               <p className="mt-4 text-lg font-bold tracking-tight">No QR codes yet.</p>
-              <p className="mt-1 max-w-sm text-sm text-ink/50">
+              <p className="mt-1 max-w-sm text-sm text-ink/60">
                 Generate your first one above — it takes about five seconds and yes, it&apos;s free.
               </p>
             </div>
@@ -512,7 +511,7 @@ export default function QRPage() {
                           {MODE_LABEL[qr.mode] || qr.mode}
                         </span>
                       </div>
-                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/35">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/60">
                         {qr.scans || 0} scans
                       </span>
                     </div>
@@ -526,11 +525,11 @@ export default function QRPage() {
                       )}
                     </div>
 
-                    <p className="mt-3 truncate rounded-full bg-ink/[0.04] px-3 py-2 font-mono text-[10.5px] text-ink/50">
+                    <p className="mt-3 truncate rounded-full bg-ink/[0.04] px-3 py-2 font-mono text-[10.5px] text-ink/60">
                       {qr.target_url}
                     </p>
 
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-ink/40">
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-ink/60">
                       <span>{qr.label || 'Menu QR'}</span>
                       <span>{formatDate(qr.created_at)}</span>
                     </div>

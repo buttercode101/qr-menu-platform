@@ -1,12 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { showSuccess } from '@/lib/toast';
 import Link from 'next/link';
 import AuthShell from '@/components/AuthShell';
 import { ArrowRight } from 'lucide-react';
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -26,7 +28,8 @@ export default function LoginPage() {
 
       if (response.ok) {
         showSuccess("Welcome back, chef! You're in.");
-        window.location.href = '/dashboard';
+        router.replace('/dashboard');
+        router.refresh();
       } else {
         const data = await response.json().catch(() => ({}));
         setError(data.error || 'Login failed');
@@ -47,11 +50,11 @@ export default function LoginPage() {
         <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
           Sign in to <span className="serif-italic font-normal">sync.</span>
         </h2>
-        <p className="mt-2 text-sm text-ink/50">Your menus are right where you left them.</p>
+        <p className="mt-2 text-sm text-ink/60">Your menus are right where you left them.</p>
       </div>
 
       {error && (
-        <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#c53c1f]" role="alert">
+        <div className="mb-5 rounded-2xl border border-coral/30 bg-coral-soft px-4 py-3 text-sm text-[#b13217]" role="alert">
           {error}
         </div>
       )}
@@ -104,7 +107,7 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-ink/50">
+      <p className="mt-6 text-center text-sm text-ink/60">
         No account yet?{' '}
         <Link href="/signup" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4 hover:decoration-ink">
           Create one free

@@ -2,6 +2,42 @@ import { NextRequest, NextResponse } from 'next/server';
 import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
 import { canManageRestaurant, forbidden } from '@/lib/ownership';
 
+type OrderRow = {
+  id: string;
+  restaurant_id: string;
+  order_number: number;
+  status: string;
+  order_type: string;
+  table_number: string | null;
+  room_number: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_email: string | null;
+  notes: string | null;
+  total_amount: number;
+  created_at: string;
+  updated_at: string;
+  item_count?: number;
+};
+
+type OrderLine = {
+  item_id: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+  notes: string | null;
+};
+
+type ServiceRequestRow = {
+  id: string;
+  type: string;
+  table_number: string | null;
+  note: string | null;
+  status: string;
+  created_at: string;
+  resolved_at: string | null;
+};
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ restaurantSlug: string }> }
@@ -18,7 +54,7 @@ export async function GET(
     }
     if (!canManageRestaurant(request, restaurant)) return forbidden();
     
-    const rows = getAll<any>(
+    const rows = getAll<OrderRow>(
       `SELECT o.*, 
         (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) as item_count
        FROM orders o WHERE o.restaurant_id = ? ORDER BY o.created_at DESC, o.rowid DESC`,
@@ -34,7 +70,7 @@ export async function GET(
        ORDER BY oi.rowid ASC`,
       [restaurant.id]
     );
-    const byOrder = new Map<string, any[]>();
+    const byOrder = new Map<string, OrderLine[]>();
     for (const line of lineItems) {
       const list = byOrder.get(line.order_id) || [];
       list.push({
@@ -49,7 +85,7 @@ export async function GET(
     const orders = rows.map(o => ({ ...o, items: byOrder.get(o.id) || [] }));
 
     // Table-side service requests: open ones first, then a short recent history.
-    const requests = getAll<any>(
+    const requests = getAll<ServiceRequestRow>(
       `SELECT id, type, table_number, note, status, created_at, resolved_at
        FROM service_requests
        WHERE restaurant_id = ?
@@ -82,8 +118,8 @@ export async function POST(
     const orderId = crypto.randomUUID();
     const orderNumber = Math.floor(Math.random() * 90000) + 10000;
     
-    // Insert order
-    const result = run(
+    // Get the actual rowid
+    const resultInfo = run(
       `INSERT INTO orders (restaurant_id, order_number, status, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, total_amount) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       [
@@ -100,8 +136,7 @@ export async function POST(
       ]
     );
     
-    // Get the actual rowid
-    const rowid = (result as any).lastInsertRowid;
+    const rowid = resultInfo.lastInsertRowid;
     const orderRowid = String(rowid || orderId);
     
     // Insert order items
