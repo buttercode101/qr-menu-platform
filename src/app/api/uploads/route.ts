@@ -94,6 +94,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Reject anonymous uploads before parsing the multipart body.
+  if (!request.cookies.get('owner_key')?.value && !request.cookies.get('session_token')?.value) {
+    return NextResponse.json({ error: 'You do not have access to this restaurant.' }, { status: 403 });
+  }
+
   try {
     const form = await request.formData().catch(() => null);
     if (!form) return NextResponse.json({ error: 'Upload an image file.' }, { status: 400 });
