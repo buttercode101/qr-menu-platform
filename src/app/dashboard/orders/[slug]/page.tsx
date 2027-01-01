@@ -19,6 +19,10 @@ import {
   UtensilsCrossed,
   ShoppingBag,
   Bike,
+  BellRing,
+  ReceiptText,
+  Printer,
+  Check,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -35,6 +39,16 @@ interface Order {
   room_number?: string | null;
   notes?: string | null;
   items?: { item_id: string; name: string; quantity: number; unit_price: number; notes?: string | null }[];
+}
+
+interface ServiceRequest {
+  id: string;
+  type: 'waiter' | 'bill' | string;
+  table_number: string | null;
+  note?: string | null;
+  status: string;
+  created_at: string;
+  resolved_at?: string | null;
 }
 
 const FILTERS = [
@@ -90,7 +104,11 @@ export default function OrdersPage() {
   const [lastSync, setLastSync] = useState<Date | null>(null);
   const [currency, setCurrency] = useState('USD');
   const knownIds = useRef<Set<string> | null>(null);
+  const knownRequestIds = useRef<Set<string> | null>(null);
   const soundRef = useRef(true);
+  const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [updatingRequest, setUpdatingRequest] = useState<string | null>(null);
+  const [printOrder, setPrintOrder] = useState<Order | null>(null);
 
   const loadOrders = useCallback(async (silent = false) => {
     try {
@@ -98,10 +116,15 @@ export default function OrdersPage() {
       const ordersData = await ordersRes.json();
       if (!ordersRes.ok) throw new Error(ordersData.error || 'Failed to load orders');
       const next: Order[] = ordersData.orders || [];
+      const nextRequests: ServiceRequest[] = Array.isArray(ordersData.requests) ? ordersData.requests : [];
+      let chimed = false;
       if (knownIds.current) {
         const fresh = next.filter(o => !knownIds.current!.has(o.id) && o.status === 'PENDING');
         if (fresh.length > 0) {
-          if (soundRef.current) playOrderChime();
+          if (soundRef.current) {
+            playOrderChime();
+            chimed = true;
+          }
           showSuccess(
             fresh.length === 1
               ? `New order #${fresh[0].order_number} just landed.`
@@ -110,8 +133,26 @@ export default function OrdersPage() {
           );
         }
       }
+      const openReqs = nextRequests.filter(r => r.status === 'OPEN');
+      if (knownRequestIds.current) {
+        const freshReqs = openReqs.filter(r => !knownRequestIds.current!.has(r.id));
+        if (freshReqs.length > 0) {
+          if (soundRef.current && !chimed) playOrderChime();
+          const r = freshReqs[0];
+          showSuccess(
+            freshReqs.length === 1
+              ? `${r.table_number ? `Table ${r.table_number}` : 'A table'} ${
+                  r.type === 'bill' ? 'asked for the bill.' : 'is calling a waiter.'
+                }`
+              : `${freshReqs.length} new service requests.`,
+            5000
+          );
+        }
+      }
       knownIds.current = new Set(next.map(o => o.id));
+      knownRequestIds.current = new Set(openReqs.map(r => r.id));
       setOrders(next);
+      setRequests(nextRequests);
       setLastSync(new Date());
     } catch (err) {
       if (!silent) setError((err as unknown as Error).message || 'Failed to load orders');
@@ -185,6 +226,51 @@ export default function OrdersPage() {
     }
   }
 
+  async function resolveRequest(req: ServiceRequest) {
+    setUpdatingRequest(req.id);
+    try {
+      const res = await fetch(`/api/orders/${slug}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request_id: req.id }),
+      });
+      if (res.ok) {
+        setRequests(prev =>
+          prev.map(r =>
+            r.id === req.id
+              ? { ...r, status: 'RESOLVED', resolved_at: new Date().toISOString() }
+              : r
+          )
+        );
+        showSuccess(req.type === 'bill' ? 'Bill delivered — request closed.' : 'Waiter sent — request closed.');
+      } else {
+        showError('Could not update the request. Try again.');
+      }
+    } catch {
+      showError('Network error — request not updated.');
+    } finally {
+      setUpdatingRequest(null);
+    }
+  }
+
+  // Trigger the browser print dialog for the selected kitchen ticket.
+  useEffect(() => {
+    if (!printOrder) return;
+    const clear = () => setPrintOrder(null);
+    const timer = window.setTimeout(() => {
+      try {
+        window.print();
+      } catch {
+        clear();
+      }
+    }, 140);
+    window.addEventListener('afterprint', clear);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', clear);
+    };
+  }, [printOrder]);
+
   const counts = useMemo(() => {
     const c: Record<string, number> = { ALL: orders.length };
     for (const f of FILTERS) if (f.id !== 'ALL') c[f.id] = 0;
@@ -192,6 +278,7 @@ export default function OrdersPage() {
     return c;
   }, [orders]);
 
+  const openRequests = useMemo(() => requests.filter(r => r.status === 'OPEN'), [requests]);
   const filtered = filter === 'ALL' ? orders : orders.filter(o => o.status === filter);
   const pending = counts.PENDING || 0;
   const preparing = counts.PREPARING || 0;
@@ -270,6 +357,67 @@ export default function OrdersPage() {
             )}
           </div>
         </div>
+
+        {/* Table-side service requests */}
+        {openRequests.length > 0 && (
+          <section className="mb-6 animate-fade-in-up">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-[-0.01em]">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-coral opacity-70" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-coral" />
+                </span>
+                Table service
+              </h2>
+              <span className="chip chip-coral chip-mono">
+                {openRequests.length} open
+              </span>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {openRequests.map(req => {
+                const isBill = req.type === 'bill';
+                const ReqIcon = isBill ? ReceiptText : BellRing;
+                const busy = updatingRequest === req.id;
+                return (
+                  <li
+                    key={req.id}
+                    className="glass-dark sheen relative overflow-hidden rounded-[1.6rem] p-4"
+                  >
+                    <div className="relative flex items-center gap-3">
+                      <span
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[1.1rem] ${
+                          isBill ? 'bg-coral text-white' : 'bg-lime text-ink'
+                        }`}
+                      >
+                        <ReqIcon className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-bold leading-tight tracking-[-0.01em] text-white">
+                          {req.table_number
+                            ? `Table ${req.table_number}`
+                            : isBill
+                              ? 'Bill requested'
+                              : 'Waiter requested'}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11.5px] text-white/50">
+                          {isBill ? 'Guest asked for the bill' : 'Guest is calling a waiter'} ·{' '}
+                          {formatTime(req.created_at)}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => resolveRequest(req)}
+                        disabled={busy}
+                        className="btn-primary btn-sm shrink-0 disabled:opacity-60"
+                      >
+                        <Check className="h-3.5 w-3.5" /> {busy ? '…' : 'Done'}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         {/* Stats */}
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -477,11 +625,19 @@ export default function OrdersPage() {
                       </button>
                     )}
                     {(order.status === 'COMPLETED' || order.status === 'CANCELLED') && (
-                      <span className="flex items-center gap-1.5 py-2 text-[11.5px] text-ink/35">
+                      <span className="flex flex-1 items-center gap-1.5 py-2 text-[11.5px] text-ink/35">
                         <Receipt className="h-3.5 w-3.5" />
                         {order.status === 'COMPLETED' ? 'Served — nice work.' : 'Cancelled.'}
                       </span>
                     )}
+                    <button
+                      onClick={() => setPrintOrder(order)}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/60 text-ink/50 transition hover:bg-ink hover:text-paper active:scale-95"
+                      aria-label={`Print kitchen ticket #${order.order_number}`}
+                      title="Print kitchen ticket"
+                    >
+                      <Printer className="h-4 w-4" />
+                    </button>
                   </div>
                 </li>
               );
@@ -489,6 +645,112 @@ export default function OrdersPage() {
           </ul>
         )}
       </div>
+
+      {/* Hidden until printed: a crisp 80mm kitchen ticket for the pass */}
+      {printOrder && (() => {
+        const meta = TYPE_META[printOrder.order_type] || {
+          icon: Receipt,
+          label: printOrder.order_type || 'Order',
+        };
+        const placed = new Date(
+          printOrder.created_at.includes('T')
+            ? printOrder.created_at
+            : printOrder.created_at.replace(' ', 'T') + 'Z'
+        );
+        return (
+          <div id="kitchen-ticket" className="kitchen-ticket" aria-hidden="true">
+            <div style={{ maxWidth: 340, margin: '0 auto', fontFamily: 'var(--font-mono), monospace', color: '#000' }}>
+              <div style={{ textAlign: 'center', borderBottom: '2px dashed #000', paddingBottom: 10 }}>
+                <div style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase' }}>
+                  Kitchen ticket
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 700, marginTop: 2 }}>
+                  {restaurantName || slug}
+                </div>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  padding: '10px 0',
+                  borderBottom: '1px solid #000',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1 }}>
+                    #{printOrder.order_number}
+                  </div>
+                  <div style={{ fontSize: 12, marginTop: 3 }}>
+                    {meta.label}
+                    {printOrder.table_number ? ` · Table ${printOrder.table_number}` : ''}
+                    {printOrder.room_number ? ` · Room ${printOrder.room_number}` : ''}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', fontSize: 11 }}>
+                  <div>{placed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                  <div>{placed.toLocaleDateString()}</div>
+                </div>
+              </div>
+              {printOrder.customer_name && (
+                <div style={{ padding: '6px 0', fontSize: 12 }}>
+                  Guest: {printOrder.customer_name}
+                </div>
+              )}
+              <ul
+                style={{
+                  listStyle: 'none',
+                  margin: 0,
+                  padding: '6px 0',
+                  borderTop: '1px solid #000',
+                }}
+              >
+                {(printOrder.items || []).map((line, i) => (
+                  <li
+                    key={`${line.item_id}-${i}`}
+                    style={{ padding: '5px 0', borderBottom: '1px dotted #000', fontSize: 14 }}
+                  >
+                    <div>
+                      <strong>{line.quantity}×</strong> {line.name}
+                    </div>
+                    {line.notes && (
+                      <div style={{ fontSize: 12, marginTop: 2, paddingLeft: 16 }}>↳ {line.notes}</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {printOrder.notes && (
+                <div style={{ padding: '8px 0', fontSize: 12, borderBottom: '1px solid #000' }}>
+                  <strong>NOTE:</strong> {printOrder.notes}
+                </div>
+              )}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  paddingTop: 10,
+                  fontSize: 15,
+                  fontWeight: 700,
+                }}
+              >
+                <span>TOTAL</span>
+                <span>{formatMoney(printOrder.total_amount || 0, currency)}</span>
+              </div>
+              <div
+                style={{
+                  textAlign: 'center',
+                  fontSize: 10,
+                  marginTop: 14,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Powered by QRMenu
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

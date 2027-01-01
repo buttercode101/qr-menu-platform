@@ -24,6 +24,8 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - Menu editor: categories + items with prices, allergens, dietary tags, photo URLs, featured toggles, translations
 - Bulk "paste-to-import" menu importer — copy from a doc/website and watch categories and dishes appear
 - Order management with status updates (Pending → Preparing → Completed) and live polling alerts with chimes
+- **Table-side service feed**: "Call waiter" and "Request bill" requests from guests appear at the top of the kitchen feed with a chime and one-tap Done
+- **Printable kitchen tickets**: a crisp 80mm ticket for any order (items, notes, table, total) straight from the order card
 - Revenue insights, top dishes, busiest hour charts
 - QR code generator for all 6 modes with download and print
 - Restaurant settings: currency select, language ordering, accepting-orders toggle, Google review URL
@@ -35,8 +37,11 @@ A production-ready Free QR Code Menu + Online Ordering Platform built with Next.
 - Language switcher with RTL support; dish translations fall back to primary language
 - Dietary AND allergen filters; search; sticky category bar
 - Item cards with photos, featured badges, localized names/descriptions, formatted prices
+- **Dish detail sheet**: tap any dish for photos, full description, dietary/allergen details, quantity stepper and a note for the kitchen
+- **Table service**: one-tap "Call waiter" and "Request bill" with table/room memory
+- **Smart upsell**: "Goes well with" quick-add suggestions inside the cart
 - Cart persisted to localStorage (unavailable items dropped on restore)
-- Per-item notes; order-type selector; name/table/room; kitchen note
+- Per-item notes; order-type selector; name/table/room (remembered per guest); kitchen note
 - Order tracking sheet: 5-second polling, 3-step status stepper, cancelled state, line items/total
 - Post-order rating + review form; one-tap Google review button; reorder option
 - Saved last order (12h) with hero "Track order" chip
@@ -117,6 +122,7 @@ Creating a restaurant requires **no account**. The API sets an HTTP-only `owner_
 ### Customer localStorage keys
 - `qr_cart_<slug>` — cart contents, restored on return visits
 - `qr_order_<slug>` — saved last order (12h) for quick reorder/tracking
+- `qr_table_<slug>` / `qr_room_<slug>` — remembered table or room number for one-tap ordering & service
 - `qr_menu_lang` — chosen menu language
 - `qr_rated_<orderId>` — prevents duplicate ratings
 - `qr_order_sound` — dashboard new-order sound preference

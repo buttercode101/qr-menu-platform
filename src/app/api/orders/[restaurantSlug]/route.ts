@@ -48,7 +48,17 @@ export async function GET(
     }
     const orders = rows.map(o => ({ ...o, items: byOrder.get(o.id) || [] }));
 
-    return NextResponse.json({ orders });
+    // Table-side service requests: open ones first, then a short recent history.
+    const requests = getAll<any>(
+      `SELECT id, type, table_number, note, status, created_at, resolved_at
+       FROM service_requests
+       WHERE restaurant_id = ?
+       ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, created_at DESC
+       LIMIT 30`,
+      [restaurant.id]
+    );
+
+    return NextResponse.json({ orders, requests });
   } catch (error) {
     console.error('Error:', error);
     return NextResponse.json({ error: 'Failed' }, { status: 500 });
@@ -147,6 +157,24 @@ export async function PATCH(
     }
     if (!canManageRestaurant(request, restaurant)) return forbidden();
     
+    // Resolve a table-side service request (call waiter / bill).
+    if (body.request_id) {
+      const row = get<{ id: string }>(
+        'SELECT id FROM service_requests WHERE id = ? AND restaurant_id = ?',
+        [String(body.request_id), restaurant.id]
+      );
+      if (!row) {
+        return NextResponse.json({ error: 'Request not found' }, { status: 404 });
+      }
+      run(
+        `UPDATE service_requests SET status = 'RESOLVED', resolved_at = datetime('now')
+         WHERE id = ? AND restaurant_id = ?`,
+        [row.id, restaurant.id]
+      );
+      await persistDatabase();
+      return NextResponse.json({ id: row.id, status: 'RESOLVED' });
+    }
+
     const { order_id, status } = body;
     if (!order_id) {
       return NextResponse.json({ error: 'order_id required' }, { status: 400 });

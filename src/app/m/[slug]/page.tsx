@@ -32,6 +32,9 @@ import {
   CircleAlert,
   RotateCcw,
   ExternalLink,
+  BellRing,
+  Receipt,
+  Trash2,
 } from 'lucide-react';
 
 interface Category {
@@ -240,6 +243,17 @@ export default function MenuPage() {
   const [ratingSent, setRatingSent] = useState(false);
   const [rated, setRated] = useState(false);
 
+  // Dish detail sheet
+  const [detailItem, setDetailItem] = useState<Item | null>(null);
+  const [detailQty, setDetailQty] = useState(1);
+  const [detailNote, setDetailNote] = useState('');
+
+  // Table-side service (call waiter / request bill)
+  const [serviceType, setServiceType] = useState<'waiter' | 'bill' | null>(null);
+  const [serviceTable, setServiceTable] = useState(prefillTable);
+  const [serviceBusy, setServiceBusy] = useState(false);
+  const [serviceSent, setServiceSent] = useState<'waiter' | 'bill' | null>(null);
+
   const t = useMemo(() => translator(lang), [lang]);
   const rtl = languageMeta(lang).dir === 'rtl';
 
@@ -279,6 +293,19 @@ export default function MenuPage() {
           // storage blocked — use restaurant default
         }
         setLang(nextLang);
+
+        // Remember the guest's table/room across visits so ordering & service are one tap.
+        try {
+          const savedTable = localStorage.getItem(`qr_table_${slug}`);
+          if (savedTable && !prefillTable) {
+            setTableNumber(savedTable);
+            setServiceTable(savedTable);
+          }
+          const savedRoom = localStorage.getItem(`qr_room_${slug}`);
+          if (savedRoom && !prefillRoom) setRoomNumber(savedRoom);
+        } catch {
+          // storage blocked — no problem
+        }
 
         // Restore the guest's cart, dropping dishes that are gone or sold out
         const allItems = new Map<string, Item>();
@@ -359,6 +386,17 @@ export default function MenuPage() {
     }
   }, [lang, loading]);
 
+  // Persist the guest's table / room number for the next scan
+  useEffect(() => {
+    if (loading || !slug) return;
+    try {
+      if (tableNumber.trim()) localStorage.setItem(`qr_table_${slug}`, tableNumber.trim().slice(0, 20));
+      if (roomNumber.trim()) localStorage.setItem(`qr_room_${slug}`, roomNumber.trim().slice(0, 20));
+    } catch {
+      // ignore
+    }
+  }, [tableNumber, roomNumber, slug, loading]);
+
   // Close the language popover on outside click
   useEffect(() => {
     if (!langOpen) return;
@@ -375,11 +413,17 @@ export default function MenuPage() {
 
   // Keep the page still behind the sheet and let Escape close the topmost layer
   useEffect(() => {
-    if (!cartOpen && !trackingOpen && !langOpen) return;
+    const anyOpen = cartOpen || trackingOpen || langOpen || !!detailItem || !!serviceType;
+    if (!anyOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (langOpen) {
         setLangOpen(false);
+      } else if (serviceType) {
+        setServiceType(null);
+        setServiceSent(null);
+      } else if (detailItem) {
+        setDetailItem(null);
       } else if (trackingOpen) {
         setTrackingOpen(false);
       } else if (cartOpen) {
@@ -387,13 +431,13 @@ export default function MenuPage() {
       }
     };
     const prevOverflow = document.body.style.overflow;
-    if (cartOpen || trackingOpen) document.body.style.overflow = 'hidden';
+    if (anyOpen) document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [cartOpen, trackingOpen, langOpen]);
+  }, [cartOpen, trackingOpen, langOpen, detailItem, serviceType]);
 
   // Live-track the open order (poll every 5s until it's ready or cancelled)
   useEffect(() => {
@@ -476,6 +520,16 @@ export default function MenuPage() {
   const subtotal = detailedCart.reduce((sum, c) => sum + c.item.price * c.quantity, 0);
   const cartCount = detailedCart.reduce((sum, c) => sum + c.quantity, 0);
   const isRoomService = mode === 'hotel_room' || mode === 'hotel';
+
+  // Lightweight upsell: available dishes the guest hasn't added yet, featured first.
+  const suggestions = useMemo(() => {
+    if (detailedCart.length === 0) return [] as Item[];
+    const inCart = new Set(cart.map(c => c.item_id));
+    const pool = items.filter(i => i.is_available !== 0 && !inCart.has(i.id));
+    const featured = pool.filter(i => i.is_featured === 1);
+    const rest = pool.filter(i => i.is_featured !== 1);
+    return [...featured, ...rest].slice(0, 4);
+  }, [items, cart, detailedCart.length]);
 
   const dietaryOptions = useMemo(() => {
     const set = new Set<string>();
@@ -594,6 +648,78 @@ export default function MenuPage() {
     setCart(prev =>
       prev.map(c => (c.item_id === itemId ? { ...c, note: note.slice(0, 200) } : c))
     );
+  }
+
+  function openDetail(item: Item) {
+    const existing = cart.find(c => c.item_id === item.id);
+    setDetailItem(item);
+    setDetailQty(existing?.quantity || 1);
+    setDetailNote(existing?.note || '');
+  }
+
+  function closeDetail() {
+    setDetailItem(null);
+  }
+
+  function commitDetail() {
+    if (!detailItem || !restaurant) return;
+    const item = detailItem;
+    const qty = Math.max(1, Math.min(99, detailQty));
+    const note = detailNote.trim().slice(0, 200);
+    setCart(prev => {
+      const existing = prev.find(c => c.item_id === item.id);
+      if (existing) {
+        return prev.map(c => (c.item_id === item.id ? { ...c, quantity: qty, note } : c));
+      }
+      return [...prev, { item_id: item.id, quantity: qty, note }];
+    });
+    const loc = itemText(item, lang);
+    showSuccess(`${t('add')} · ${loc.name}${qty > 1 ? ` ×${qty}` : ''}`, 1600);
+    setDetailItem(null);
+  }
+
+  function removeDetailFromCart() {
+    if (!detailItem) return;
+    const id = detailItem.id;
+    setCart(prev => prev.filter(c => c.item_id !== id));
+    setDetailItem(null);
+  }
+
+  function openService(type: 'waiter' | 'bill') {
+    setServiceSent(null);
+    setServiceType(type);
+    if (!serviceTable && tableNumber) setServiceTable(tableNumber);
+  }
+
+  function closeService() {
+    setServiceType(null);
+    setServiceSent(null);
+  }
+
+  async function submitService() {
+    if (!serviceType || serviceBusy || !restaurant) return;
+    setServiceBusy(true);
+    try {
+      const res = await fetch(`/api/public/service/${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: serviceType,
+          table_number: serviceTable.trim() || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error('failed');
+      setServiceSent(serviceType);
+      if (serviceTable.trim()) setTableNumber(serviceTable.trim().slice(0, 20));
+      showSuccess(
+        serviceType === 'waiter' ? t('serviceSentWaiter') : t('serviceSentBill'),
+        3000
+      );
+    } catch {
+      showError(t('serviceError'));
+    } finally {
+      setServiceBusy(false);
+    }
   }
 
   function openTracking(order: { id: string; order_number: number | string }) {
@@ -764,114 +890,137 @@ export default function MenuPage() {
     const initial = dishInitial(loc.name);
 
     return (
-      <div
+      <article
         key={item.id}
-        className={`card card-hover relative flex gap-3.5 rounded-[1.6rem] p-3.5 sm:p-4 animate-fade-in-up ${soldOut ? 'opacity-60' : ''}`}
+        className={`card card-hover relative rounded-[1.6rem] p-3.5 sm:p-4 animate-fade-in-up ${
+          soldOut ? 'opacity-60' : ''
+        }`}
         style={{ animationDelay: `${Math.min(idx * 45, 360)}ms` }}
       >
-        <div className="relative shrink-0">
-          {item.photo_url ? (
-            <img
-              src={item.photo_url}
-              alt=""
-              loading="lazy"
-              className="h-[68px] w-[68px] rounded-[1.3rem] object-cover shadow-[0_10px_22px_-12px_rgba(11,11,12,0.4)] sm:h-[76px] sm:w-[76px]"
-            />
-          ) : (
-            <div
-              className="flex h-[68px] w-[68px] items-center justify-center rounded-[1.3rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_22px_-12px_rgba(11,11,12,0.4)] sm:h-[76px] sm:w-[76px]"
-              style={{ background: gradient }}
-            >
-              <span className="font-serif text-[2rem] italic leading-none text-white/95 drop-shadow-sm">
-                {initial}
+        <div className="flex gap-3 sm:gap-3.5">
+          <button
+            type="button"
+            onClick={() => openDetail(item)}
+            aria-label={`${loc.name} · ${money(item.price || 0)}`}
+            className="relative shrink-0 self-start overflow-hidden rounded-[1.3rem] transition active:scale-95"
+          >
+            {item.photo_url ? (
+              <img
+                src={item.photo_url}
+                alt=""
+                loading="lazy"
+                className="h-[68px] w-[68px] rounded-[1.3rem] object-cover shadow-[0_10px_22px_-12px_rgba(11,11,12,0.4)] sm:h-[80px] sm:w-[80px]"
+              />
+            ) : (
+              <span
+                className="flex h-[68px] w-[68px] items-center justify-center rounded-[1.3rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_22px_-12px_rgba(11,11,12,0.4)] sm:h-[80px] sm:w-[80px]"
+                style={{ background: gradient }}
+              >
+                <span className="font-serif text-[2rem] italic leading-none text-white/95 drop-shadow-sm">
+                  {initial}
+                </span>
+              </span>
+            )}
+            {item.is_featured === 1 && (
+              <span className="absolute -end-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-lime shadow-md ring-2 ring-paper">
+                <Sparkles className="h-3 w-3" />
+              </span>
+            )}
+          </button>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => openDetail(item)}
+                className="min-w-0 text-start"
+              >
+                <h3 className="text-[15.5px] font-bold leading-tight tracking-[-0.01em]">
+                  {loc.name}
+                </h3>
+              </button>
+              <span
+                dir="ltr"
+                className="shrink-0 text-[15.5px] font-bold tracking-tight tabular-nums"
+              >
+                {money(item.price || 0)}
               </span>
             </div>
-          )}
-          {item.is_featured === 1 && (
-            <span className="absolute -end-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-lime shadow-md">
-              <Sparkles className="h-3 w-3" />
-            </span>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="text-[15px] font-bold leading-tight tracking-[-0.01em]">{loc.name}</h3>
-            <span
-              dir="ltr"
-              className="shrink-0 text-[15px] font-bold tracking-tight tabular-nums"
-            >
-              {money(item.price || 0)}
-            </span>
-          </div>
-          {loc.description && (
-            <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-ink/55">
-              {loc.description}
-            </p>
-          )}
-
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2 gap-y-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {dietary.map(d => (
-                <span
-                  key={d}
-                  className="rounded-full bg-lime/70 px-2 py-0.5 text-[10px] font-semibold capitalize text-ink"
-                >
-                  {d.replace(/-/g, ' ')}
+            {loc.description && (
+              <button
+                type="button"
+                onClick={() => openDetail(item)}
+                className="mt-1 block w-full text-start"
+              >
+                <span className="line-clamp-2 text-[13px] leading-snug text-ink/55">
+                  {loc.description}
                 </span>
-              ))}
-              {allergens.map(a => (
-                <span
-                  key={a}
-                  className="rounded-full bg-coral-soft px-2 py-0.5 text-[10px] font-semibold text-[#c53c1f]"
-                >
-                  {a}
-                </span>
-              ))}
-              {item.is_featured === 1 && !soldOut && hasOrdering && (
-                <span className="inline-flex items-center gap-1 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/45">
-                  <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> {t('chefPickLabel')}
-                </span>
-              )}
-            </div>
+              </button>
+            )}
 
-            {hasOrdering && (
-              <div className="ms-auto shrink-0">
-                {soldOut ? (
-                  <span className="chip chip-glass chip-mono text-ink/50">{t('soldOut')}</span>
-                ) : inCart ? (
-                  <div className="flex items-center gap-1 rounded-full bg-ink p-1 pl-1.5 text-paper">
-                    <button
-                      onClick={() => decrement(item.id)}
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20 active:scale-90"
-                      aria-label={`− ${loc.name}`}
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="w-5 text-center text-sm font-bold text-lime" dir="ltr">
-                      {inCart.quantity}
-                    </span>
-                    <button
-                      onClick={() => increment(item.id)}
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-lime text-ink transition hover:bg-white active:scale-90"
-                      aria-label={`+ ${loc.name}`}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => addToCart(item)}
-                    className="flex h-10 items-center gap-1.5 rounded-full bg-lime px-4 text-[13px] font-bold text-ink ring-1 ring-ink/80 transition hover:bg-ink hover:text-lime active:scale-95"
+            <div className="mt-2 flex flex-wrap items-end justify-between gap-x-2 gap-y-2">
+              <div className="flex flex-wrap items-center gap-1">
+                {dietary.map(d => (
+                  <span
+                    key={d}
+                    className="rounded-full bg-lime/70 px-2 py-0.5 text-[10.5px] font-semibold capitalize text-ink"
                   >
-                    <Plus className="h-3.5 w-3.5" /> {t('add')}
-                  </button>
+                    {d.replace(/-/g, ' ')}
+                  </span>
+                ))}
+                {allergens.map(a => (
+                  <span
+                    key={a}
+                    className="rounded-full bg-coral-soft px-2 py-0.5 text-[10.5px] font-semibold text-[#c53c1f]"
+                  >
+                    {a}
+                  </span>
+                ))}
+                {item.is_featured === 1 && !soldOut && hasOrdering && (
+                  <span className="inline-flex items-center gap-1 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-ink/45">
+                    <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> {t('chefPickLabel')}
+                  </span>
                 )}
               </div>
-            )}
+
+              {hasOrdering && (
+                <div className="ms-auto shrink-0">
+                  {soldOut ? (
+                    <span className="chip chip-glass chip-mono text-ink/50">{t('soldOut')}</span>
+                  ) : inCart ? (
+                    <div className="flex items-center gap-1 rounded-full bg-ink p-1 pl-1.5 text-paper">
+                      <button
+                        onClick={() => decrement(item.id)}
+                        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20 active:scale-90"
+                        aria-label={`− ${loc.name}`}
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-5 text-center text-sm font-bold text-lime" dir="ltr">
+                        {inCart.quantity}
+                      </span>
+                      <button
+                        onClick={() => increment(item.id)}
+                        className="flex h-10 w-10 items-center justify-center rounded-full bg-lime text-ink transition hover:bg-white active:scale-90"
+                        aria-label={`+ ${loc.name}`}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => addToCart(item)}
+                      className="flex h-10 items-center gap-1.5 rounded-full bg-lime px-4 text-[13px] font-bold text-ink ring-1 ring-ink/80 transition hover:bg-ink hover:text-lime active:scale-95"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> {t('add')}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </article>
     );
   };
 
@@ -1038,6 +1187,36 @@ export default function MenuPage() {
             </div>
           </div>
         </section>
+
+        {/* Table-side service bar */}
+        {hasOrdering && (
+          <div className="mt-3 flex items-stretch gap-2 rounded-2xl border border-ink/[0.07] bg-white/55 p-1.5 backdrop-blur animate-fade-in-up">
+            <div className="hidden flex-col justify-center px-2.5 sm:flex">
+              <span className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink/55">
+                <BellRing className="h-3.5 w-3.5" /> {t('serviceTitle')}
+              </span>
+              {tableNumber.trim() && (
+                <span className="mt-0.5 text-[12px] font-semibold text-ink/70">
+                  {isRoomService ? t('room') : t('table')} {tableNumber.trim()}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => openService('waiter')}
+              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-ink px-3 text-[12.5px] font-bold text-paper transition hover:bg-ink-2 active:scale-95"
+            >
+              <BellRing className="h-3.5 w-3.5 text-lime" /> {t('callWaiter')}
+            </button>
+            <button
+              type="button"
+              onClick={() => openService('bill')}
+              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-ink/10 bg-white/70 px-3 text-[12.5px] font-bold text-ink/70 transition hover:bg-white active:scale-95"
+            >
+              <Receipt className="h-3.5 w-3.5" /> {t('requestBill')}
+            </button>
+          </div>
+        )}
 
         {/* Ordering paused banner */}
         {orderingEnabled && !acceptingOrders && (
@@ -1410,8 +1589,8 @@ export default function MenuPage() {
                   <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[30%] bg-ink text-lime">
                     <ShoppingBag className="h-7 w-7" />
                   </div>
-                  <p className="mt-4 font-bold">{t('cart')} · {t('all')}</p>
-                  <p className="mt-1 text-sm text-ink/50">{t('noResultsHint')}</p>
+                  <p className="mt-4 text-lg font-bold tracking-tight">{t('emptyCartTitle')}</p>
+                  <p className="mt-1 text-sm text-ink/50">{t('emptyCartHint')}</p>
                   <button onClick={() => setCartOpen(false)} className="btn-primary btn-sm mt-5">
                     {t('backToMenu')}
                   </button>
@@ -1499,6 +1678,57 @@ export default function MenuPage() {
                       );
                     })}
                   </div>
+
+                  {suggestions.length > 0 && (
+                    <div>
+                      <p className="label">{t('goesWell')}</p>
+                      <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                        {suggestions.map(it => {
+                          const loc = itemText(it, lang);
+                          return (
+                            <button
+                              key={it.id}
+                              type="button"
+                              onClick={() => addToCart(it)}
+                              className="flex shrink-0 items-center gap-2 rounded-2xl border border-ink/10 bg-white/70 py-1.5 pe-3 ps-1.5 text-start transition hover:bg-white active:scale-95"
+                            >
+                              {it.photo_url ? (
+                                <img
+                                  src={it.photo_url}
+                                  alt=""
+                                  loading="lazy"
+                                  className="h-9 w-9 rounded-xl object-cover"
+                                />
+                              ) : (
+                                <span
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl"
+                                  style={{
+                                    background:
+                                      TILE_GRADIENTS[hashString(it.name) % TILE_GRADIENTS.length],
+                                  }}
+                                >
+                                  <span className="font-serif text-base italic leading-none text-white/95">
+                                    {dishInitial(loc.name)}
+                                  </span>
+                                </span>
+                              )}
+                              <span className="min-w-0">
+                                <span className="block max-w-[9.5rem] truncate text-[12px] font-bold leading-tight">
+                                  {loc.name}
+                                </span>
+                                <span
+                                  className="block text-[11px] font-medium leading-tight text-ink/50"
+                                  dir="ltr"
+                                >
+                                  + {money(it.price || 0)}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -1842,6 +2072,286 @@ export default function MenuPage() {
                     </p>
                   )}
                 </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Dish detail sheet */}
+      {detailItem && (() => {
+        const loc = itemText(detailItem, lang);
+        const soldOut = detailItem.is_available === 0;
+        const gradient = TILE_GRADIENTS[hashString(detailItem.name) % TILE_GRADIENTS.length];
+        const allergens = parseList(detailItem.allergens);
+        const dietary = parseList(detailItem.dietary_tags);
+        const inCart = cart.find(c => c.item_id === detailItem.id);
+        return (
+          <div className="fixed inset-0 z-[55] flex items-end justify-center sm:items-center sm:p-4">
+            <div
+              className="absolute inset-0 bg-ink/55 backdrop-blur-sm animate-in"
+              onClick={closeDetail}
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={loc.name}
+              className="animate-sheet-up relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2.2rem] bg-paper shadow-2xl sm:rounded-[2.2rem] sm:animate-pop-in"
+            >
+              <div className="relative h-40 shrink-0 sm:h-52">
+                {detailItem.photo_url ? (
+                  <img src={detailItem.photo_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <div
+                    className="flex h-full w-full items-center justify-center"
+                    style={{ background: gradient }}
+                  >
+                    <span className="font-serif text-[5.5rem] italic leading-none text-white/95 drop-shadow-md">
+                      {dishInitial(loc.name)}
+                    </span>
+                  </div>
+                )}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/40 to-transparent" />
+                {detailItem.is_featured === 1 && (
+                  <span className="chip chip-lime chip-mono absolute bottom-4 start-5">
+                    <Sparkles className="h-3 w-3" /> {t('chefPickLabel')}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={closeDetail}
+                  aria-label={t('close')}
+                  className="absolute end-4 top-4 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-ink/45 text-white backdrop-blur transition hover:bg-ink active:scale-95"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 pb-4 pt-5 sm:px-7">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 text-[1.55rem] font-bold leading-[1.05] tracking-[-0.03em]">
+                    {loc.name}
+                  </h2>
+                  <span
+                    dir="ltr"
+                    className="shrink-0 pt-1 text-xl font-bold tracking-tight tabular-nums"
+                  >
+                    {money(detailItem.price || 0)}
+                  </span>
+                </div>
+                {loc.description && (
+                  <p className="mt-2.5 text-[14px] leading-relaxed text-ink/60">{loc.description}</p>
+                )}
+
+                {(dietary.length > 0 || allergens.length > 0) && (
+                  <div className="mt-4 space-y-3">
+                    {dietary.length > 0 && (
+                      <div>
+                        <p className="label !mb-1.5">{t('dietaryLabel')}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {dietary.map(d => (
+                            <span
+                              key={d}
+                              className="rounded-full bg-lime/70 px-2.5 py-1 text-[11.5px] font-semibold capitalize text-ink"
+                            >
+                              {d.replace(/-/g, ' ')}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {allergens.length > 0 && (
+                      <div>
+                        <p className="label !mb-1.5">{t('allergens')}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {allergens.map(a => (
+                            <span
+                              key={a}
+                              className="rounded-full bg-coral-soft px-2.5 py-1 text-[11.5px] font-semibold capitalize text-[#c53c1f]"
+                            >
+                              {a.replace(/-/g, ' ')}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <p className="text-[11.5px] leading-relaxed text-ink/40">{t('allergensNote')}</p>
+                  </div>
+                )}
+
+                {hasOrdering && !soldOut && (
+                  <>
+                    <div className="mt-5 flex items-center justify-between gap-3">
+                      <span className="label !mb-0">{t('quantity')}</span>
+                      <div className="flex items-center gap-1 rounded-full bg-ink p-1.5 text-paper">
+                        <button
+                          type="button"
+                          onClick={() => setDetailQty(q => Math.max(1, q - 1))}
+                          aria-label={`− ${loc.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20 active:scale-90"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <span className="w-8 text-center text-lg font-bold text-lime" dir="ltr">
+                          {detailQty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDetailQty(q => Math.min(99, q + 1))}
+                          aria-label={`+ ${loc.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-full bg-lime text-ink transition hover:bg-white active:scale-90"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mt-4">
+                      <label htmlFor="detail-note" className="label">
+                        {t('orderNote')}{' '}
+                        <span className="normal-case tracking-normal text-ink/40">
+                          ({t('optional')})
+                        </span>
+                      </label>
+                      <textarea
+                        id="detail-note"
+                        value={detailNote}
+                        onChange={e => setDetailNote(e.target.value.slice(0, 200))}
+                        rows={2}
+                        maxLength={200}
+                        placeholder={t('notePlaceholderShort')}
+                        className="input-field resize-none"
+                      />
+                    </div>
+                  </>
+                )}
+                {soldOut && (
+                  <div className="mt-5">
+                    <span className="chip chip-coral chip-mono">{t('soldOut')}</span>
+                  </div>
+                )}
+              </div>
+
+              {hasOrdering && !soldOut && (
+                <div className="border-t border-ink/[0.07] bg-white/60 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3.5 backdrop-blur sm:px-7">
+                  <div className="flex items-center gap-2">
+                    {inCart && (
+                      <button
+                        type="button"
+                        onClick={removeDetailFromCart}
+                        aria-label={t('remove')}
+                        title={t('remove')}
+                        className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white/70 text-ink/55 transition hover:border-coral/40 hover:bg-coral-soft hover:text-[#c53c1f] active:scale-95"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={commitDetail}
+                      className="btn-primary min-h-[52px] flex-1 py-3.5 text-[15px]"
+                    >
+                      {inCart ? t('updateOrder') : t('addToOrder')}
+                      <span className="mx-1 opacity-40">·</span>
+                      <span dir="ltr">{money((detailItem.price || 0) * detailQty)}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Table-side service sheet */}
+      {serviceType && (
+        <div className="fixed inset-0 z-[55] flex items-end justify-center sm:items-center sm:p-4">
+          <div
+            className="absolute inset-0 bg-ink/55 backdrop-blur-sm animate-in"
+            onClick={() => {
+              if (!serviceBusy) closeService();
+            }}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={serviceType === 'waiter' ? t('callWaiter') : t('requestBill')}
+            className="animate-sheet-up relative w-full max-w-sm rounded-t-[2.2rem] bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[2.2rem] sm:p-7 sm:animate-pop-in"
+          >
+            <button
+              type="button"
+              onClick={closeService}
+              aria-label={t('close')}
+              className="absolute end-4 top-4 flex h-11 w-11 items-center justify-center rounded-full border border-ink/10 bg-white/60 transition hover:bg-ink hover:text-paper active:scale-95"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {serviceSent ? (
+              <div className="pt-2 text-center">
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-lime text-ink ring-1 ring-ink/80 shadow-[0_16px_36px_-12px_rgba(160,205,30,0.9)]">
+                  <Check className="h-7 w-7" strokeWidth={3} />
+                </span>
+                <h2 className="mt-4 text-2xl font-bold tracking-[-0.03em]">
+                  {t('serviceSentTitle')}
+                </h2>
+                <p className="mx-auto mt-2 max-w-xs text-[13.5px] leading-relaxed text-ink/55">
+                  {serviceSent === 'waiter' ? t('serviceSentWaiter') : t('serviceSentBill')}
+                </p>
+                <button
+                  type="button"
+                  onClick={closeService}
+                  className="btn-dark mt-5 min-h-[52px] w-full py-3.5"
+                >
+                  {t('serviceDone')}
+                </button>
+              </div>
+            ) : (
+              <>
+                <span
+                  className={`flex h-14 w-14 items-center justify-center rounded-[30%] ${
+                    serviceType === 'waiter' ? 'bg-lime text-ink' : 'bg-ink text-lime'
+                  }`}
+                >
+                  {serviceType === 'waiter' ? (
+                    <BellRing className="h-6 w-6" />
+                  ) : (
+                    <Receipt className="h-6 w-6" />
+                  )}
+                </span>
+                <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
+                  {restaurant.name} · {t('serviceTitle')}
+                </p>
+                <h2 className="mt-1 text-[1.7rem] font-bold leading-tight tracking-[-0.03em]">
+                  {serviceType === 'waiter' ? t('callWaiter') : t('requestBill')}
+                </h2>
+                <p className="mt-2 text-[13.5px] leading-relaxed text-ink/55">
+                  {serviceType === 'waiter' ? t('serviceWaiterDesc') : t('serviceBillDesc')}
+                </p>
+                <label htmlFor="svc-table" className="label mt-5">
+                  {isRoomService ? t('room') : t('table')}{' '}
+                  <span className="normal-case tracking-normal text-ink/40">
+                    ({t('optional')})
+                  </span>
+                </label>
+                <input
+                  id="svc-table"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={serviceTable}
+                  onChange={e => setServiceTable(e.target.value.slice(0, 20))}
+                  placeholder={isRoomService ? '304' : '12'}
+                  className="input-field"
+                />
+                <button
+                  type="button"
+                  onClick={submitService}
+                  disabled={serviceBusy}
+                  className="btn-primary mt-4 min-h-[52px] w-full py-3.5 text-[15px] disabled:opacity-60"
+                >
+                  {serviceBusy ? t('sending') : t('serviceSend')}
+                </button>
               </>
             )}
           </div>

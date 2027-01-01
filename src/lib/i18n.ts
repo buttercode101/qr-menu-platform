@@ -112,6 +112,25 @@ const en = {
   trackOrderLabel: 'Track order',
   rateGoogle: 'Rate us on Google',
   itemsLabel: 'items',
+  quantity: 'Quantity',
+  allergens: 'Allergens',
+  addToOrder: 'Add to order',
+  updateOrder: 'Update order',
+  remove: 'Remove',
+  goesWell: 'Goes well with',
+  emptyCartTitle: 'Your order is empty.',
+  emptyCartHint: 'Add something delicious from the menu.',
+  callWaiter: 'Call waiter',
+  requestBill: 'Request bill',
+  serviceTitle: 'Table service',
+  serviceWaiterDesc: 'A team member will come straight to your table.',
+  serviceBillDesc: 'We’ll bring the bill to your table.',
+  serviceSend: 'Send request',
+  serviceSentTitle: 'On our way!',
+  serviceSentWaiter: 'A team member is heading to your table.',
+  serviceSentBill: 'Your bill is on its way.',
+  serviceDone: 'Done',
+  serviceError: 'Could not send that request. Try again?',
 };
 
 export type TKey = keyof typeof en;
@@ -140,6 +159,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Los alérgenos los indica el restaurante. Avisa a tu camarero de cualquier alergia.',
     close: 'Cerrar', yourOrderAgain: 'Tu último pedido', statusTrack: 'Sigue tu pedido',
     notePlaceholderShort: 'Nota — sin cebolla, extra salsa…', dietaryLabel: 'Dieta', avoidLabel: 'Evitar alérgenos', clearFilters: 'Quitar filtros', chefPickLabel: 'Recomendados', trackOrderLabel: 'Seguir pedido', rateGoogle: 'Valóranos en Google', itemsLabel: 'artículos',
+
+    quantity: 'Cantidad', allergens: 'Alérgenos', addToOrder: 'Añadir al pedido', updateOrder: 'Actualizar pedido', remove: 'Quitar', goesWell: 'Combina bien con', emptyCartTitle: 'Tu pedido está vacío.', emptyCartHint: 'Añade algo delicioso del menú.', callWaiter: 'Llamar al camarero', requestBill: 'Pedir la cuenta', serviceTitle: 'Servicio en mesa', serviceWaiterDesc: 'Un miembro del equipo irá directo a tu mesa.', serviceBillDesc: 'Llevamos la cuenta a tu mesa.', serviceSend: 'Enviar aviso', serviceSentTitle: '¡En camino!', serviceSentWaiter: 'Un miembro del equipo va hacia tu mesa.', serviceSentBill: 'Tu cuenta está en camino.', serviceDone: 'Hecho', serviceError: 'No se pudo enviar el aviso. ¿Intentarlo de nuevo?',
   },
   fr: {
     menu: 'Menu', search: 'Rechercher dans le menu…', all: 'Tout', filters: 'Filtres', chefsPicks: 'Coups de cœur',
@@ -162,6 +183,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Les allergènes sont indiqués par le restaurant. Signalez toute allergie à votre serveur.',
     close: 'Fermer', yourOrderAgain: 'Votre dernière commande', statusTrack: 'Suivre ma commande',
     notePlaceholderShort: 'Note — sans oignons, sauce en plus…', dietaryLabel: 'Régime', avoidLabel: 'Éviter les allergènes', clearFilters: 'Effacer les filtres', chefPickLabel: 'Coups de cœur', trackOrderLabel: 'Suivre la commande', rateGoogle: 'Notez-nous sur Google', itemsLabel: 'articles',
+
+    quantity: 'Quantité', allergens: 'Allergènes', addToOrder: 'Ajouter à la commande', updateOrder: 'Mettre à jour', remove: 'Retirer', goesWell: 'Parfait avec', emptyCartTitle: 'Votre commande est vide.', emptyCartHint: 'Ajoutez quelque chose de délicieux depuis le menu.', callWaiter: 'Appeler un serveur', requestBill: 'Demander l’addition', serviceTitle: 'Service à table', serviceWaiterDesc: 'Un membre de l’équipe arrive tout de suite à votre table.', serviceBillDesc: 'Nous apportons l’addition à votre table.', serviceSend: 'Envoyer', serviceSentTitle: 'On arrive !', serviceSentWaiter: 'Un membre de l’équipe arrive à votre table.', serviceSentBill: 'Votre addition arrive.', serviceDone: 'Terminé', serviceError: 'Impossible d’envoyer la demande. Réessayer ?',
   },
   de: {
     menu: 'Speisekarte', search: 'Speisekarte durchsuchen…', all: 'Alle', filters: 'Filter', chefsPicks: 'Chef-Empfehlungen',
@@ -184,6 +207,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Allergenangaben stammen vom Restaurant. Melde Allergien bitte beim Personal.',
     close: 'Schließen', yourOrderAgain: 'Deine letzte Bestellung', statusTrack: 'Bestellung verfolgen',
     notePlaceholderShort: 'Notiz — ohne Zwiebeln, extra Sauce…', dietaryLabel: 'Ernährung', avoidLabel: 'Allergene vermeiden', clearFilters: 'Filter zurücksetzen', chefPickLabel: 'Chef-Empfehlungen', trackOrderLabel: 'Bestellung verfolgen', rateGoogle: 'Auf Google bewerten', itemsLabel: 'Artikel',
+
+    quantity: 'Menge', allergens: 'Allergene', addToOrder: 'Zur Bestellung', updateOrder: 'Bestellung aktualisieren', remove: 'Entfernen', goesWell: 'Passt gut zu', emptyCartTitle: 'Deine Bestellung ist leer.', emptyCartHint: 'Füge etwas Leckeres aus der Karte hinzu.', callWaiter: 'Kellner rufen', requestBill: 'Rechnung anfordern', serviceTitle: 'Service am Tisch', serviceWaiterDesc: 'Ein Teammitglied kommt direkt an deinen Tisch.', serviceBillDesc: 'Wir bringen die Rechnung an deinen Tisch.', serviceSend: 'Anfrage senden', serviceSentTitle: 'Wir kommen!', serviceSentWaiter: 'Ein Teammitglied ist auf dem Weg zu deinem Tisch.', serviceSentBill: 'Deine Rechnung ist unterwegs.', serviceDone: 'Fertig', serviceError: 'Anfrage konnte nicht gesendet werden. Nochmal?',
   },
   it: {
     menu: 'Menu', search: 'Cerca nel menu…', all: 'Tutto', filters: 'Filtri', chefsPicks: 'Scelti dallo chef',
@@ -206,6 +231,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Gli allergeni sono indicati dal ristorante. Segnala le allergie al personale.',
     close: 'Chiudi', yourOrderAgain: 'Il tuo ultimo ordine', statusTrack: 'Traccia il tuo ordine',
     notePlaceholderShort: 'Nota — senza cipolla, salsa in più…', dietaryLabel: 'Dieta', avoidLabel: 'Evita allergeni', clearFilters: 'Rimuovi filtri', chefPickLabel: 'Scelti dallo chef', trackOrderLabel: 'Traccia ordine', rateGoogle: 'Valutaci su Google', itemsLabel: 'articoli',
+
+    quantity: 'Quantità', allergens: 'Allergeni', addToOrder: 'Aggiungi all’ordine', updateOrder: 'Aggiorna ordine', remove: 'Rimuovi', goesWell: 'Si sposa con', emptyCartTitle: 'Il tuo ordine è vuoto.', emptyCartHint: 'Aggiungi qualcosa di buono dal menù.', callWaiter: 'Chiama il cameriere', requestBill: 'Chiedi il conto', serviceTitle: 'Servizio al tavolo', serviceWaiterDesc: 'Un membro del team arriva subito al tuo tavolo.', serviceBillDesc: 'Portiamo il conto al tuo tavolo.', serviceSend: 'Invia richiesta', serviceSentTitle: 'Arriviamo!', serviceSentWaiter: 'Un membro del team è in arrivo al tuo tavolo.', serviceSentBill: 'Il conto è in arrivo.', serviceDone: 'Fatto', serviceError: 'Impossibile inviare la richiesta. Riprova?',
   },
   pt: {
     menu: 'Menu', search: 'Buscar no menu…', all: 'Tudo', filters: 'Filtros', chefsPicks: 'Escolhas do chef',
@@ -228,6 +255,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Os alérgenos são informados pelo restaurante. Avise sua equipe sobre alergias.',
     close: 'Fechar', yourOrderAgain: 'Seu último pedido', statusTrack: 'Acompanhar pedido',
     notePlaceholderShort: 'Nota — sem cebola, molho extra…', dietaryLabel: 'Dieta', avoidLabel: 'Evitar alérgenos', clearFilters: 'Limpar filtros', chefPickLabel: 'Escolhas do chef', trackOrderLabel: 'Acompanhar pedido', rateGoogle: 'Avalie-nos no Google', itemsLabel: 'itens',
+
+    quantity: 'Quantidade', allergens: 'Alérgenos', addToOrder: 'Adicionar ao pedido', updateOrder: 'Atualizar pedido', remove: 'Remover', goesWell: 'Combina com', emptyCartTitle: 'Seu pedido está vazio.', emptyCartHint: 'Adicione algo delicioso do menu.', callWaiter: 'Chamar garçom', requestBill: 'Pedir a conta', serviceTitle: 'Atendimento na mesa', serviceWaiterDesc: 'Um membro da equipe irá direto à sua mesa.', serviceBillDesc: 'Levaremos a conta à sua mesa.', serviceSend: 'Enviar pedido', serviceSentTitle: 'A caminho!', serviceSentWaiter: 'Um membro da equipe está indo até sua mesa.', serviceSentBill: 'Sua conta está a caminho.', serviceDone: 'Pronto', serviceError: 'Não foi possível enviar. Tentar de novo?',
   },
   ar: {
     menu: 'القائمة', search: 'ابحث في القائمة…', all: 'الكل', filters: 'التصفية', chefsPicks: 'اختيارات الشيف',
@@ -250,6 +279,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'معلومات مسببات الحساسية مقدمة من المطعم. أخبر الموظفين بأي حساسية لديك.',
     close: 'إغلاق', yourOrderAgain: 'طلبك الأخير', statusTrack: 'تتبّع طلبك',
     notePlaceholderShort: 'ملاحظة — بدون بصل، صلصة إضافية…', dietaryLabel: 'النظام الغذائي', avoidLabel: 'تجنّب مسببات الحساسية', clearFilters: 'مسح التصفية', chefPickLabel: 'اختيارات الشيف', trackOrderLabel: 'تتبّع الطلب', rateGoogle: 'قيّمنا على Google', itemsLabel: 'عناصر',
+
+    quantity: 'الكمية', allergens: 'مسببات الحساسية', addToOrder: 'أضف إلى الطلب', updateOrder: 'تحديث الطلب', remove: 'إزالة', goesWell: 'يناسب معه', emptyCartTitle: 'طلبك فارغ.', emptyCartHint: 'أضف شيئًا لذيذًا من القائمة.', callWaiter: 'نداء النادل', requestBill: 'طلب الحساب', serviceTitle: 'خدمة الطاولة', serviceWaiterDesc: 'سيصل أحد أفراد الفريق إلى طاولتك مباشرة.', serviceBillDesc: 'سنحضر الحساب إلى طاولتك.', serviceSend: 'إرسال الطلب', serviceSentTitle: 'في الطريق!', serviceSentWaiter: 'أحد أفراد الفريق متجه إلى طاولتك.', serviceSentBill: 'الحساب في الطريق إليك.', serviceDone: 'تم', serviceError: 'تعذر إرسال الطلب. حاول مرة أخرى؟',
   },
   zh: {
     menu: '菜单', search: '搜索菜单…', all: '全部', filters: '筛选', chefsPicks: '主厨推荐',
@@ -272,6 +303,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: '过敏原信息由餐厅提供，如有过敏请告知服务员。',
     close: '关闭', yourOrderAgain: '您的上一单', statusTrack: '追踪订单',
     notePlaceholderShort: '备注——不要葱、多加酱…', dietaryLabel: '饮食', avoidLabel: '避开过敏原', clearFilters: '清除筛选', chefPickLabel: '主厨推荐', trackOrderLabel: '追踪订单', rateGoogle: '在 Google 上评价我们', itemsLabel: '件',
+
+    quantity: '数量', allergens: '过敏原', addToOrder: '加入订单', updateOrder: '更新订单', remove: '移除', goesWell: '搭配推荐', emptyCartTitle: '您的订单是空的。', emptyCartHint: '从菜单中添加一些美味吧。', callWaiter: '呼叫服务员', requestBill: '请求结账', serviceTitle: '桌边服务', serviceWaiterDesc: '服务员将直接来到您的桌边。', serviceBillDesc: '我们会把账单送到您的桌边。', serviceSend: '发送请求', serviceSentTitle: '马上到！', serviceSentWaiter: '服务员正在前往您的桌边。', serviceSentBill: '账单正在送来。', serviceDone: '完成', serviceError: '请求发送失败，请重试。',
   },
   ja: {
     menu: 'メニュー', search: 'メニューを検索…', all: 'すべて', filters: '絞り込み', chefsPicks: 'シェフのおすすめ',
@@ -294,6 +327,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'アレルギー情報は店舗によるものです。アレルギーがある方はスタッフへお伝えください。',
     close: '閉じる', yourOrderAgain: '前回のご注文', statusTrack: '注文を追跡',
     notePlaceholderShort: 'メモ — ネギ抜き、ソース多め…', dietaryLabel: '食事制限', avoidLabel: 'アレルゲンを除外', clearFilters: '絞り込みを解除', chefPickLabel: 'シェフのおすすめ', trackOrderLabel: '注文を追跡', rateGoogle: 'Googleで評価', itemsLabel: '点',
+
+    quantity: '数量', allergens: 'アレルゲン', addToOrder: '注文に追加', updateOrder: '注文を更新', remove: '削除', goesWell: '相性抜群', emptyCartTitle: 'ご注文はまだ空です。', emptyCartHint: 'メニューからお好きな料理を追加しましょう。', callWaiter: 'スタッフを呼ぶ', requestBill: 'お会計をお願いする', serviceTitle: 'テーブルサービス', serviceWaiterDesc: 'スタッフがすぐにお席へ伺います。', serviceBillDesc: 'お会計をお席へお持ちします。', serviceSend: 'リクエストを送信', serviceSentTitle: 'すぐ伺います！', serviceSentWaiter: 'スタッフがお席へ向かっています。', serviceSentBill: 'お会計をお持ちします。', serviceDone: '完了', serviceError: 'リクエストを送信できませんでした。もう一度お試しください。',
   },
   hi: {
     menu: 'मेन्यू', search: 'मेन्यू खोजें…', all: 'सभी', filters: 'फ़िल्टर', chefsPicks: 'शेफ़ की पसंद',
@@ -316,6 +351,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'एलर्जन जानकारी रेस्टोरेंट द्वारा दी गई है। किसी भी एलर्जी की सूचना स्टाफ़ को दें।',
     close: 'बंद करें', yourOrderAgain: 'आपका पिछला ऑर्डर', statusTrack: 'ऑर्डर ट्रैक करें',
     notePlaceholderShort: 'नोट — प्याज़ नहीं, ज़्यादा सॉस…', dietaryLabel: 'आहार', avoidLabel: 'एलर्जन से बचें', clearFilters: 'फ़िल्टर हटाएँ', chefPickLabel: 'शेफ़ की पसंद', trackOrderLabel: 'ऑर्डर ट्रैक करें', rateGoogle: 'Google पर रेट करें', itemsLabel: 'आइटम',
+
+    quantity: 'मात्रा', allergens: 'एलर्जी', addToOrder: 'ऑर्डर में जोड़ें', updateOrder: 'ऑर्डर अपडेट करें', remove: 'हटाएँ', goesWell: 'इसके साथ बढ़िया', emptyCartTitle: 'आपका ऑर्डर खाली है।', emptyCartHint: 'मेन्यू से कुछ स्वादिष्ट जोड़ें।', callWaiter: 'वेटर बुलाएँ', requestBill: 'बिल मँगाएँ', serviceTitle: 'टेबल सेवा', serviceWaiterDesc: 'हमारा सदस्य सीधे आपकी टेबल पर आएगा।', serviceBillDesc: 'हम बिल आपकी टेबल पर लाएँगे।', serviceSend: 'अनुरोध भेजें', serviceSentTitle: 'हम आ रहे हैं!', serviceSentWaiter: 'हमारा सदस्य आपकी टेबल की ओर आ रहा है।', serviceSentBill: 'आपका बिल आ रहा है।', serviceDone: 'हो गया', serviceError: 'अनुरोध भेजा नहीं जा सका। फिर कोशिश करें?',
   },
   tr: {
     menu: 'Menü', search: 'Menüde ara…', all: 'Tümü', filters: 'Filtreler', chefsPicks: 'Şefin seçimleri',
@@ -338,6 +375,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Alerjen bilgileri restoran tarafından sağlanır. Alerjinizi personele bildirin.',
     close: 'Kapat', yourOrderAgain: 'Son siparişin', statusTrack: 'Siparişini takip et',
     notePlaceholderShort: 'Not — soğansız, ekstra sos…', dietaryLabel: 'Beslenme', avoidLabel: 'Alerjenlerden kaçın', clearFilters: 'Filtreleri temizle', chefPickLabel: 'Şefin seçimleri', trackOrderLabel: 'Siparişi takip et', rateGoogle: 'Google’da bizi değerlendir', itemsLabel: 'ürün',
+
+    quantity: 'Adet', allergens: 'Alerjenler', addToOrder: 'Siparişe ekle', updateOrder: 'Siparişi güncelle', remove: 'Kaldır', goesWell: 'Yakışır', emptyCartTitle: 'Siparişiniz boş.', emptyCartHint: 'Menüden lezzetli bir şeyler ekleyin.', callWaiter: 'Garson çağır', requestBill: 'Hesap iste', serviceTitle: 'Masa servisi', serviceWaiterDesc: 'Bir ekip üyesi doğrudan masanıza gelecek.', serviceBillDesc: 'Hesabı masanıza getireceğiz.', serviceSend: 'İstek gönder', serviceSentTitle: 'Geliyoruz!', serviceSentWaiter: 'Bir ekip üyesi masanıza geliyor.', serviceSentBill: 'Hesabınız yolda.', serviceDone: 'Tamam', serviceError: 'İstek gönderilemedi. Tekrar deneyin?',
   },
   nl: {
     menu: 'Menu', search: 'Zoek in het menu…', all: 'Alles', filters: 'Filters', chefsPicks: 'Chef’s keuzes',
@@ -360,6 +399,8 @@ const translations: Record<LangCode, Overrides> = {
     allergensNote: 'Allergenen worden aangegeven door het restaurant. Meld allergieën bij het personeel.',
     close: 'Sluiten', yourOrderAgain: 'Je vorige bestelling', statusTrack: 'Volg je bestelling',
     notePlaceholderShort: 'Notitie — geen ui, extra saus…', dietaryLabel: 'Dieet', avoidLabel: 'Allergenen vermijden', clearFilters: 'Filters wissen', chefPickLabel: 'Chef’s keuzes', trackOrderLabel: 'Bestelling volgen', rateGoogle: 'Beoordeel ons op Google', itemsLabel: 'items',
+
+    quantity: 'Aantal', allergens: 'Allergenen', addToOrder: 'Toevoegen aan bestelling', updateOrder: 'Bestelling bijwerken', remove: 'Verwijderen', goesWell: 'Past goed bij', emptyCartTitle: 'Je bestelling is leeg.', emptyCartHint: 'Voeg iets lekkers toe uit het menu.', callWaiter: 'Ober roepen', requestBill: 'Rekening vragen', serviceTitle: 'Service aan tafel', serviceWaiterDesc: 'Een teamlid komt direct naar je tafel.', serviceBillDesc: 'We brengen de rekening naar je tafel.', serviceSend: 'Verzoek sturen', serviceSentTitle: 'We komen eraan!', serviceSentWaiter: 'Een teamlid is onderweg naar je tafel.', serviceSentBill: 'Je rekening is onderweg.', serviceDone: 'Klaar', serviceError: 'Verzoek kon niet worden verzonden. Opnieuw proberen?',
   },
 };
 

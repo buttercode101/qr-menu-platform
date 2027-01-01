@@ -292,6 +292,21 @@ function initDb(db: Database.Database) {
     )
   `);
 
+  // Table-side service requests (call waiter / request bill)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS service_requests (
+      id TEXT PRIMARY KEY,
+      restaurant_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      table_number TEXT,
+      note TEXT,
+      status TEXT DEFAULT 'OPEN',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      resolved_at TEXT,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants (id) ON DELETE CASCADE
+    )
+  `);
+
   // Lightweight migrations for existing databases
   try {
     db.exec(`ALTER TABLE restaurants ADD COLUMN owner_key TEXT`);
@@ -312,6 +327,7 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_categories_menu ON categories (menu_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_qr_restaurant ON qr_codes (restaurant_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_analytics_restaurant ON analytics_events (restaurant_id, type, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_service_requests_restaurant ON service_requests (restaurant_id, status, created_at DESC);
   `);
 }
 

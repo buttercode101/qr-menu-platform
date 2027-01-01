@@ -15,7 +15,7 @@
   --color-coral-soft: #ffe7e0;
   --color-sky: #56c8f5;
 
-  --font-sans: var(--font-bricolage), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-bricolage), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Arabic", "Noto Sans SC", "Noto Sans JP", "Noto Sans Devanagari", sans-serif;
   --font-serif: var(--font-instrument), ui-serif, Georgia, "Times New Roman", serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -700,5 +700,35 @@
   .reveal {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ---------- Kitchen ticket printing ---------- */
+.kitchen-ticket {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 10mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  #kitchen-ticket,
+  #kitchen-ticket * {
+    visibility: visible !important;
+  }
+  .kitchen-ticket {
+    display: block !important;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    background: #fff;
+    color: #000;
   }
 }

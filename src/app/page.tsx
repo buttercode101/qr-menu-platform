@@ -12,6 +12,9 @@ import {
   Volume2,
   Star,
   Settings,
+  StickyNote,
+  BellRing,
+  ReceiptText,
 } from 'lucide-react';
 
 const APP_URL = 'https://qr-menu-platform-beta.vercel.app';
@@ -157,6 +160,9 @@ const EXTRAS = [
   { icon: Volume2, title: 'Live order chimes & insights', body: 'New tickets chime and pop up instantly, with revenue trends, top dishes and your busiest hour.', accent: 'bg-violet text-white' },
   { icon: Star, title: 'Google review booster', body: 'One-tap review prompts live on your menu and appear the moment an order is completed.', accent: 'bg-amber-300 text-ink' },
   { icon: Settings, title: 'Pause orders. Keep browsing.', body: 'Flip ordering off between services in one tap — guests can still browse your menu.', accent: 'bg-coral text-white' },
+  { icon: StickyNote, title: 'Dish sheets with notes', body: 'Tap any dish for photos, the full story, allergens, quantity and a note for the kitchen before adding.', accent: 'bg-sky text-ink' },
+  { icon: BellRing, title: 'Call waiter & request bill', body: 'Guests tap once at the table — the request lands at the top of your kitchen feed with a chime.', accent: 'bg-coral text-white' },
+  { icon: ReceiptText, title: 'Printable kitchen tickets', body: 'Print a crisp 80mm ticket for any order — items, notes, table and total — right from the order card.', accent: 'bg-lime text-ink' },
 ];
 
 const MARQUEE_ITEMS = [
@@ -659,8 +665,9 @@ export default async function Home() {
                 </h2>
               </div>
               <p className="max-w-sm text-[13.5px] leading-relaxed text-white/50">
-                Live tracking, allergen filters, paste-to-import, print posters, review boosters
-                and a recovery link — none of it behind a paywall.
+                Live tracking, allergen filters, dish sheets, table-side service bells, printable
+                kitchen tickets, poster studio, review boosters and a recovery link — none of it
+                behind a paywall.
               </p>
             </div>
             <div className="relative mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
