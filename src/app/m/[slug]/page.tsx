@@ -110,19 +110,15 @@ interface TrackedOrder {
   order_number: number;
   status: string;
   order_type: string;
-  table_number: string | null;
-  room_number: string | null;
-  customer_name: string | null;
-  notes: string | null;
   total_amount: number;
   created_at: string;
+  updated_at?: string;
   restaurant: { name: string; slug: string; currency: string };
   items: {
-    item_id: string;
+    item_id: string | null;
     name: string;
     quantity: number;
     unit_price: number;
-    notes: string | null;
     line_total: number;
   }[];
 }
@@ -830,6 +826,7 @@ export default function MenuPage() {
     setCart(prev => {
       const next = prev.map(c => ({ ...c }));
       tracked.items.forEach(line => {
+        if (!line.item_id) return;
         const it = itemIndex.get(line.item_id);
         if (!it || it.is_available === 0) return;
         const existing = next.find(c => c.item_id === line.item_id);
@@ -839,7 +836,7 @@ export default function MenuPage() {
           next.push({
             item_id: line.item_id,
             quantity: Math.min(99, line.quantity),
-            note: line.notes || '',
+            note: '',
           });
         }
         added += line.quantity;
@@ -1979,11 +1976,6 @@ export default function MenuPage() {
                           </span>{' '}
                           {line.name}
                         </p>
-                        {line.notes && (
-                          <p className="mt-0.5 text-[11.5px] italic leading-snug text-ink/60">
-                            “{line.notes}”
-                          </p>
-                        )}
                       </div>
                       <span className="shrink-0 font-semibold tabular-nums text-ink/70" dir="ltr">
                         {formatMoney(line.line_total, trackedCurrency)}
@@ -1996,13 +1988,6 @@ export default function MenuPage() {
                       {formatMoney(tracked.total_amount, trackedCurrency)}
                     </span>
                   </div>
-                  {(tracked.table_number || tracked.room_number) && (
-                    <p className="pt-0.5 text-start text-[11.5px] text-ink/60">
-                      {tracked.table_number
-                        ? `${t('table')} ${tracked.table_number}`
-                        : `${t('room')} ${tracked.room_number}`}
-                    </p>
-                  )}
                 </div>
 
                 {status === 'COMPLETED' && (

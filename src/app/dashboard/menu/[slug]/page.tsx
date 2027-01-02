@@ -165,6 +165,19 @@ export default function MenuEditorPage() {
   const [importFileError, setImportFileError] = useState<string | null>(null);
   const [importFileName, setImportFileName] = useState<string | null>(null);
   const [importSkipDuplicates, setImportSkipDuplicates] = useState(true);
+  const [importMode, setImportMode] = useState<'add' | 'update' | 'replace'>('add');
+  const [importConfirmReplace, setImportConfirmReplace] = useState(false);
+  const [importPreviewBusy, setImportPreviewBusy] = useState(false);
+  const [importPreview, setImportPreview] = useState<{
+    preview: boolean;
+    categories_created: number;
+    categories_reused: number;
+    items_created: number;
+    items_updated: number;
+    duplicates_count: number;
+    invalid_skipped: number;
+    changes: { action: 'create' | 'update'; name: string; category: string; price: number }[];
+  } | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -250,10 +263,10 @@ export default function MenuEditorPage() {
     }
     return dups;
   }, [importOpen, parsedImport, existingItemKeys]);
-  const importableCount = Math.max(
-    0,
-    parsedImport.itemCount - (importSkipDuplicates ? parsedDuplicates.length : 0)
-  );
+  const importableCount =
+    importMode === 'add'
+      ? Math.max(0, parsedImport.itemCount - (importSkipDuplicates ? parsedDuplicates.length : 0))
+      : parsedImport.itemCount;
 
   // Lock body scroll + close modals with Escape
   useEffect(() => {
@@ -456,6 +469,7 @@ export default function MenuEditorPage() {
         return;
       }
       setImportText(text);
+      setImportPreview(null);
       const parsed = parseMenuText(text);
       if (parsed.itemCount > 0) {
         showSuccess(`Read ${file.name} — ${parsed.itemCount} dish${parsed.itemCount === 1 ? '' : 'es'} found.`);
@@ -485,8 +499,10 @@ export default function MenuEditorPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('slug', slug);
-      const res = await fetch('/api/uploads', { method: 'POST', body: fd });
+      const res = await fetch(`/api/uploads?slug=${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        body: fd,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         showError(data.error || 'Upload failed. Try another image or paste a URL.');
@@ -531,8 +547,37 @@ export default function MenuEditorPage() {
     }
   }
 
+  async function previewImport() {
+    if (!menuId || importPreviewBusy || parsedImport.itemCount === 0) return;
+    setImportPreviewBusy(true);
+    try {
+      const res = await fetch(`/api/menus/${menuId}/items/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categories: parsedImport.categories,
+          skip_duplicates: importSkipDuplicates,
+          mode: importMode,
+          dry_run: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setImportPreview(null);
+        showError(data.error || 'Could not preview that import.');
+        return;
+      }
+      setImportPreview(data);
+    } catch {
+      showError('Network error — could not preview the import.');
+    } finally {
+      setImportPreviewBusy(false);
+    }
+  }
+
   async function runImport() {
     if (!menuId || importBusy || importableCount === 0) return;
+    if (importMode === 'replace' && !importConfirmReplace) return;
     setImportBusy(true);
     try {
       const res = await fetch(`/api/menus/${menuId}/items/import`, {
@@ -541,6 +586,7 @@ export default function MenuEditorPage() {
         body: JSON.stringify({
           categories: parsedImport.categories,
           skip_duplicates: importSkipDuplicates,
+          mode: importMode,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -553,11 +599,16 @@ export default function MenuEditorPage() {
       setImportText('');
       setImportFileError(null);
       setImportFileName(null);
+      setImportPreview(null);
+      setImportConfirmReplace(false);
+      setImportMode('add');
       const skipped = Number(data.duplicates_count) || 0;
+      const created = Number(data.items_created) || 0;
+      const updated = Number(data.items_updated) || 0;
       showSuccess(
-        `${data.items_created} dish${data.items_created === 1 ? '' : 'es'} imported across ${data.categories_created} categor${data.categories_created === 1 ? 'y' : 'ies'}${
-          skipped ? ` · ${skipped} duplicate${skipped === 1 ? '' : 's'} skipped` : ''
-        }.`
+        `${created} dish${created === 1 ? '' : 'es'} added${updated ? ` · ${updated} updated` : ''}${
+          data.categories_reused ? ` · ${data.categories_reused} existing categor${data.categories_reused === 1 ? 'y' : 'ies'} reused` : ''
+        }${skipped ? ` · ${skipped} duplicate${skipped === 1 ? '' : 's'} skipped` : ''}.`
       );
     } catch {
       showError('Network error — import failed.');
@@ -1711,13 +1762,67 @@ export default function MenuEditorPage() {
               <textarea
                 id="import-text"
                 value={importText}
-                onChange={e => setImportText(e.target.value)}
+                onChange={e => {
+                  setImportText(e.target.value);
+                  setImportPreview(null);
+                }}
                 rows={8}
                 spellCheck={false}
                 placeholder={'Starters\nCrispy Calamari 11.50\nGolden squid, lemon aioli.\n\nMains\nTruffle Smash Burger 17.50\nDouble patty, aged cheddar.'}
                 className="input-field resize-y font-mono text-base leading-relaxed sm:text-[12.5px]"
               />
             </div>
+
+            {importText.trim().length > 0 && (
+              <div className="mt-3">
+                <p className="label">What should this import do?</p>
+                <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Import action">
+                  {(
+                    [
+                      { id: 'add', label: 'Add new' },
+                      { id: 'update', label: 'Update existing' },
+                      { id: 'replace', label: 'Replace menu' },
+                    ] as const
+                  ).map(option => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={importMode === option.id}
+                      onClick={() => {
+                        setImportMode(option.id);
+                        setImportPreview(null);
+                        setImportConfirmReplace(false);
+                      }}
+                      className={`min-h-10 rounded-xl border px-2 text-[11.5px] font-semibold transition ${
+                        importMode === option.id
+                          ? 'border-ink bg-ink text-lime'
+                          : 'border-ink/10 bg-white/50 text-ink/70 hover:bg-white'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-ink/60">
+                  {importMode === 'add'
+                    ? 'Adds dishes as new rows. Existing categories with the same name are reused.'
+                    : importMode === 'update'
+                      ? 'Matches dishes by name and updates their price/details; new dishes are added.'
+                      : 'Removes the current categories and dishes in this menu, then imports this list. Past orders are kept.'}
+                </p>
+                {importMode === 'replace' && (
+                  <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2.5 text-[11.5px] font-medium leading-snug text-amber-900">
+                    <input
+                      type="checkbox"
+                      checked={importConfirmReplace}
+                      onChange={e => setImportConfirmReplace(e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-ink"
+                    />
+                    <span>I understand this replaces everything currently in this menu.</span>
+                  </label>
+                )}
+              </div>
+            )}
 
             {importText.trim().length > 0 && (
               <div className="mt-3.5 rounded-2xl border border-ink/[0.07] bg-white/60 p-3.5 animate-fade-in-up">
@@ -1754,21 +1859,68 @@ export default function MenuEditorPage() {
                       <div className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2.5">
                         <div className="flex items-start justify-between gap-3">
                           <p className="text-[11.5px] font-medium leading-snug text-amber-900">
-                            {parsedDuplicates.length} duplicate dish
-                            {parsedDuplicates.length === 1 ? '' : 'es'} found:{' '}
-                            {parsedDuplicates.slice(0, 3).join(', ')}
+                            {parsedDuplicates.length}{' '}
+                            {importMode === 'add'
+                              ? `duplicate dish${parsedDuplicates.length === 1 ? '' : 'es'} found`
+                              : `dish${parsedDuplicates.length === 1 ? '' : 'es'} already on this menu`}
+                            : {parsedDuplicates.slice(0, 3).join(', ')}
                             {parsedDuplicates.length > 3 ? ` +${parsedDuplicates.length - 3} more` : ''}
+                            {importMode === 'update' ? ' — these will be updated in place.' : ''}
                           </p>
-                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-ink">
-                            <input
-                              type="checkbox"
-                              checked={importSkipDuplicates}
-                              onChange={e => setImportSkipDuplicates(e.target.checked)}
-                              className="h-3.5 w-3.5 accent-ink"
-                            />
-                            Skip
-                          </label>
+                          {importMode === 'add' && (
+                            <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-ink">
+                              <input
+                                type="checkbox"
+                                checked={importSkipDuplicates}
+                                onChange={e => {
+                                  setImportSkipDuplicates(e.target.checked);
+                                  setImportPreview(null);
+                                }}
+                                className="h-3.5 w-3.5 accent-ink"
+                              />
+                              Skip
+                            </label>
+                          )}
                         </div>
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={previewImport}
+                        disabled={importPreviewBusy || importableCount === 0}
+                        className="btn-outline btn-sm disabled:opacity-40"
+                      >
+                        {importPreviewBusy ? 'Checking…' : 'Preview changes'}
+                      </button>
+                      {importPreview && (
+                        <p className="text-[11px] font-medium leading-snug text-ink/70">
+                          {importPreview.items_created} new · {importPreview.items_updated} updated ·{' '}
+                          {importPreview.categories_reused} existing categor
+                          {importPreview.categories_reused === 1 ? 'y' : 'ies'} reused
+                          {importPreview.invalid_skipped
+                            ? ` · ${importPreview.invalid_skipped} invalid skipped`
+                            : ''}
+                        </p>
+                      )}
+                    </div>
+                    {importPreview && importPreview.changes.length > 0 && (
+                      <div className="no-scrollbar mt-2 max-h-28 space-y-1 overflow-y-auto rounded-xl border border-ink/[0.07] bg-white/60 p-2.5">
+                        {importPreview.changes.slice(0, 20).map((change, i) => (
+                          <p key={`${change.action}-${change.name}-${i}`} className="text-[11.5px] leading-snug text-ink/70">
+                            <span
+                              className={`me-1.5 rounded-md px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                                change.action === 'update'
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : 'bg-lime/40 text-ink'
+                              }`}
+                            >
+                              {change.action === 'update' ? 'Update' : 'Add'}
+                            </span>
+                            {change.name} · {formatMoney(change.price, currency)}
+                          </p>
+                        ))}
                       </div>
                     )}
                   </>
@@ -1790,12 +1942,22 @@ export default function MenuEditorPage() {
               </button>
               <button
                 onClick={runImport}
-                disabled={importBusy || importableCount === 0}
+                disabled={
+                  importBusy ||
+                  importableCount === 0 ||
+                  (importMode === 'replace' && !importConfirmReplace)
+                }
                 className="btn-primary flex-1 justify-center py-3.5 disabled:opacity-40"
               >
                 {importBusy
-                  ? 'Importing…'
-                  : `Import ${importableCount || ''} dish${importableCount === 1 ? '' : 'es'}`}
+                  ? importMode === 'replace'
+                    ? 'Replacing…'
+                    : 'Importing…'
+                  : importMode === 'replace'
+                    ? `Replace menu with ${importableCount || ''} dish${importableCount === 1 ? '' : 'es'}`
+                    : importMode === 'update'
+                      ? `Import & update ${importableCount || ''} dish${importableCount === 1 ? '' : 'es'}`
+                      : `Import ${importableCount || ''} dish${importableCount === 1 ? '' : 'es'}`}
               </button>
             </div>
           </div>

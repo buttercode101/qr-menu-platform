@@ -3,6 +3,7 @@ import { join } from 'path';
 import { existsSync, readFileSync, writeFileSync, renameSync, rmSync } from 'fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { get as blobGet, head as blobHead, put as blobPut } from '@vercel/blob';
+import { orderFingerprint } from './order-fingerprint';
 
 const IS_VERCEL = !!process.env.VERCEL;
 const IS_BUILD = process.env.NEXT_PHASE === 'phase-production-build';
@@ -78,8 +79,17 @@ async function remoteEtag(): Promise<string | null> {
     const meta = await blobHead(BLOB_PATHNAME, blobAuth());
     return meta.etag || null;
   } catch (err) {
-    const message = (err as Error)?.message || String(err);
-    if (/not found|404/i.test(message)) return null;
+    // @vercel/blob's BlobNotFoundError does not set `name` (it stays "Error"),
+    // so identify it by its constructor name instead of swallowing all errors.
+    const e = err as { constructor?: { name?: string }; message?: string };
+    const kind = e?.constructor?.name || '';
+    const message = e?.message || String(err);
+    if (
+      kind === 'BlobNotFoundError' ||
+      /requested blob does not exist|not found|404/i.test(message)
+    ) {
+      return null;
+    }
     throw err;
   }
 }
@@ -195,6 +205,7 @@ function runTransaction<T>(fn: () => T): T {
   ensureInit();
   const db = new Database(DB_PATH);
   db.pragma('busy_timeout = 5000');
+  db.pragma('foreign_keys = ON');
   try {
     db.exec('BEGIN IMMEDIATE');
     const result = txStorage.run(db, fn);
@@ -280,6 +291,7 @@ function withDb<T>(fn: (db: Database.Database) => T): T {
   ensureInit();
   const db = new Database(DB_PATH);
   try {
+    db.pragma('foreign_keys = ON');
     return fn(db);
   } finally {
     db.close();
@@ -322,6 +334,7 @@ function initDb(db: Database.Database) {
       primary_language TEXT DEFAULT 'en',
       google_review_url TEXT,
       owner_key TEXT,
+      claimed_at TEXT,
       accepting_orders INTEGER DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -394,23 +407,28 @@ function initDb(db: Database.Database) {
       customer_email TEXT,
       notes TEXT,
       total_amount REAL DEFAULT 0,
+      client_token TEXT,
+      client_fingerprint TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (restaurant_id) REFERENCES restaurants (id) ON DELETE CASCADE
     )
   `);
 
-  // Order items table
+  // Order items table. Order lines keep a snapshot of the dish name, price and
+  // notes; deleting a dish only clears item_id (ON DELETE SET NULL) so past
+  // kitchen tickets and revenue records remain intact.
   db.exec(`
     CREATE TABLE IF NOT EXISTS order_items (
       id TEXT PRIMARY KEY,
       order_id TEXT NOT NULL,
-      item_id TEXT NOT NULL,
+      item_id TEXT,
+      item_name TEXT,
       quantity INTEGER DEFAULT 1,
       unit_price REAL NOT NULL,
       notes TEXT,
       FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
-      FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE CASCADE
+      FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE SET NULL
     )
   `);
 
@@ -490,6 +508,11 @@ function initDb(db: Database.Database) {
     // column already exists
   }
   try {
+    db.exec(`ALTER TABLE restaurants ADD COLUMN claimed_at TEXT`);
+  } catch {
+    // column already exists
+  }
+  try {
     db.exec(`ALTER TABLE restaurants ADD COLUMN accepting_orders INTEGER DEFAULT 1`);
   } catch {
     // column already exists
@@ -503,6 +526,112 @@ function initDb(db: Database.Database) {
     db.exec(`ALTER TABLE orders ADD COLUMN client_token TEXT`);
   } catch {
     // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE orders ADD COLUMN client_fingerprint TEXT`);
+  } catch {
+    // column already exists
+  }
+
+  // Order-item schema migration: older databases used item_id NOT NULL with
+  // ON DELETE CASCADE, which erased historical lines when a dish was removed.
+  const orderItemColumns = db.prepare('PRAGMA table_info(order_items)').all() as { name: string }[];
+  if (!orderItemColumns.some(c => c.name === 'item_name')) {
+    db.pragma('foreign_keys = OFF');
+    db.exec(`
+      CREATE TABLE order_items_migrated (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL,
+        item_id TEXT,
+        item_name TEXT,
+        quantity INTEGER DEFAULT 1,
+        unit_price REAL NOT NULL,
+        notes TEXT,
+        FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+        FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE SET NULL
+      )
+    `);
+    db.exec(`
+      INSERT INTO order_items_migrated (id, order_id, item_id, item_name, quantity, unit_price, notes)
+      SELECT oi.id, oi.order_id, oi.item_id, COALESCE(i.name, ''), oi.quantity, oi.unit_price, oi.notes
+      FROM order_items oi
+      LEFT JOIN items i ON i.id = oi.item_id
+    `);
+    db.exec('DROP TABLE order_items');
+    db.exec('ALTER TABLE order_items_migrated RENAME TO order_items');
+    db.pragma('foreign_keys = ON');
+  }
+
+  // Ownership lifecycle: an account-owned restaurant must never keep a live
+  // guest recovery key. Revoke legacy keys left behind by older versions.
+  db.exec(`
+    UPDATE restaurants
+    SET owner_key = NULL
+    WHERE user_id IS NOT NULL AND user_id != '' AND owner_key IS NOT NULL
+  `);
+
+  // Backfill payload fingerprints for idempotency tokens created before this
+  // column existed, so retries still verify the original payload.
+  const missingFingerprints = db
+    .prepare('SELECT * FROM orders WHERE client_token IS NOT NULL AND client_fingerprint IS NULL')
+    .all() as {
+      id: string;
+      restaurant_id: string;
+      order_type: string | null;
+      table_number: string | null;
+      room_number: string | null;
+      customer_name: string | null;
+      customer_phone: string | null;
+      customer_email: string | null;
+      notes: string | null;
+    }[];
+  for (const order of missingFingerprints) {
+    const lines = db
+      .prepare('SELECT item_id, quantity, notes FROM order_items WHERE order_id = ?')
+      .all(order.id) as { item_id: string | null; quantity: number; notes: string | null }[];
+    const fingerprint = orderFingerprint({
+      restaurant_id: order.restaurant_id,
+      order_type: order.order_type,
+      table_number: order.table_number,
+      room_number: order.room_number,
+      customer_name: order.customer_name,
+      customer_phone: order.customer_phone,
+      customer_email: order.customer_email,
+      notes: order.notes,
+      items: lines
+        .filter(line => !!line.item_id)
+        .map(line => ({ item_id: line.item_id as string, quantity: line.quantity, notes: line.notes })),
+    });
+    db.prepare('UPDATE orders SET client_fingerprint = ? WHERE id = ?').run(fingerprint, order.id);
+  }
+
+  // Repair any pre-existing duplicate order numbers (from the old random
+  // generator) before adding the restaurant-scoped uniqueness constraint.
+  const duplicateNumbers = db
+    .prepare(
+      `SELECT restaurant_id, order_number
+       FROM orders
+       GROUP BY restaurant_id, order_number
+       HAVING COUNT(*) > 1`
+    )
+    .all() as { restaurant_id: string; order_number: number }[];
+  for (const dup of duplicateNumbers) {
+    const rows = db
+      .prepare(
+        `SELECT id FROM orders
+         WHERE restaurant_id = ? AND order_number = ?
+         ORDER BY created_at ASC, rowid ASC`
+      )
+      .all(dup.restaurant_id, dup.order_number) as { id: string }[];
+    let next = (
+      db
+        .prepare('SELECT COALESCE(MAX(order_number), 9999) AS m FROM orders WHERE restaurant_id = ?')
+        .get(dup.restaurant_id) as { m: number }
+    ).m + 1;
+    for (const row of rows.slice(1)) {
+      db.prepare('UPDATE orders SET order_number = ? WHERE id = ?').run(next, row.id);
+      next++;
+    }
   }
 
   // Persisted rate-limit buckets (shared across serverless instances via the DB snapshot)
@@ -520,6 +649,7 @@ function initDb(db: Database.Database) {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_orders_restaurant_created ON orders (restaurant_id, created_at DESC);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_token ON orders (restaurant_id, client_token) WHERE client_token IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_restaurant_number ON orders (restaurant_id, order_number);
     CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
     CREATE INDEX IF NOT EXISTS idx_items_menu ON items (menu_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_categories_menu ON categories (menu_id, sort_order);
@@ -539,6 +669,7 @@ function ensureInit() {
   if (!initialized) {
     const db = new Database(DB_PATH);
     try {
+      db.pragma('foreign_keys = ON');
       initDb(db);
     } finally {
       db.close();
@@ -869,14 +1000,23 @@ export function createOrder(data: {
 // Helper to add an order item
 export function addOrderItem(data: {
   order_id: string;
-  item_id: string;
+  item_id: string | null;
+  item_name?: string | null;
   quantity: number;
   unit_price: number;
   notes?: string;
 }) {
   return run(
-    `INSERT INTO order_items (id, order_id, item_id, quantity, unit_price, notes) VALUES (?, ?, ?, ?, ?, ?)`,
-    [crypto.randomUUID(), data.order_id, data.item_id, data.quantity, data.unit_price, data.notes]
+    `INSERT INTO order_items (id, order_id, item_id, item_name, quantity, unit_price, notes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      crypto.randomUUID(),
+      data.order_id,
+      data.item_id,
+      data.item_name ?? null,
+      data.quantity,
+      data.unit_price,
+      data.notes
+    ]
   );
 }
 

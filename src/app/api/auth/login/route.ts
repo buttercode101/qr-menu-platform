@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { get, run, mutateDatabase, syncDatabase } from '@/lib/db';
 import { verifyPassword, hashPassword, createSessionToken } from '@/lib/auth';
+import { claimGuestRestaurants } from '@/lib/ownership';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { loginSchema } from '@/lib/validation';
 import { errorResponse } from '@/lib/api-error';
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
     const needsRehash = !user.password_hash?.startsWith('scrypt$');
     const upgradedHash = needsRehash ? hashPassword(password) : null;
     const ownerKey = request.cookies.get('owner_key')?.value;
+    let claimed = 0;
 
     const token = await mutateDatabase(() => {
       if (upgradedHash) {
@@ -52,10 +54,8 @@ export async function POST(request: NextRequest) {
           user.id,
         ]);
       }
-      // Claim any guest restaurants created in this browser.
-      if (ownerKey && ownerKey.length >= 16) {
-        run('UPDATE restaurants SET user_id = ? WHERE owner_key = ?', [user.id, ownerKey]);
-      }
+      // Claim only unclaimed guest restaurants; claiming revokes their guest key.
+      claimed = claimGuestRestaurants(user.id, ownerKey);
       return createSessionToken(user.id);
     });
 
@@ -71,6 +71,15 @@ export async function POST(request: NextRequest) {
       maxAge: 7 * 24 * 60 * 60,
       path: '/',
     });
+    if (claimed > 0) {
+      response.cookies.set('owner_key', '', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 0,
+        path: '/',
+      });
+    }
     return response;
   } catch (error) {
     return errorResponse(error, 'Login error');

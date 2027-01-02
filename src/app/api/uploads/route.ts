@@ -10,6 +10,8 @@ import { validateImage, ImageValidationError } from '@/lib/image-validation';
 export const runtime = 'nodejs';
 
 const MAX_BYTES = 4 * 1024 * 1024;
+// Allow for multipart boundaries/headers on top of the file itself.
+const MAX_BODY_BYTES = MAX_BYTES + 64 * 1024;
 
 // Is the Blob store in use on Vercel? Mirrors the same auth strategy as the database snapshot.
 function blobStoreEnabled(): boolean {
@@ -26,6 +28,42 @@ function contentTypeFor(file: string): string {
   if (file.endsWith('.png')) return 'image/png';
   if (file.endsWith('.webp')) return 'image/webp';
   return 'image/jpeg';
+}
+
+async function readBodyCapped(
+  request: NextRequest,
+  limit: number
+): Promise<{ ok: true; body: Buffer } | { ok: false; tooLarge: boolean }> {
+  const lengthHeader = request.headers.get('content-length');
+  if (lengthHeader) {
+    const length = Number(lengthHeader);
+    if (Number.isFinite(length) && length > limit) return { ok: false, tooLarge: true };
+  }
+  if (!request.body) return { ok: true, body: Buffer.alloc(0) };
+
+  const reader = request.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > limit) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore cancel failures
+        }
+        return { ok: false, tooLarge: true };
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } catch {
+    return { ok: false, tooLarge: false };
+  }
+  return { ok: true, body: Buffer.concat(chunks) };
 }
 
 // GET /api/uploads?file=slug/filename — local-development image server.
@@ -71,28 +109,44 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/uploads — owner uploads a dish/cover image. Returns a durable public URL.
+// POST /api/uploads?slug=restaurant-slug — owner uploads a dish/cover image.
+// Credentials and ownership are checked before the request body is read, and
+// the body itself is capped while streaming (not only after formData()).
 export async function POST(request: NextRequest) {
   await syncDatabase();
   const limited = await enforceRateLimit(request, 'uploads', 30, 60_000);
   if (limited) return limited;
 
-  // Reject anonymous uploads before parsing the multipart body.
-  if (!request.cookies.get('owner_key')?.value && !request.cookies.get('session_token')?.value) {
+  const slug = (request.nextUrl.searchParams.get('slug') || '').trim();
+  if (!slug || !/^[a-z0-9-]{1,60}$/.test(slug)) {
+    return NextResponse.json({ error: 'Missing restaurant.' }, { status: 400 });
+  }
+  if (!canManageRestaurant(request, getRestaurantBySlug(slug))) {
     return NextResponse.json({ error: 'You do not have access to this restaurant.' }, { status: 403 });
   }
 
   try {
-    const form = await request.formData().catch(() => null);
-    if (!form) return NextResponse.json({ error: 'Upload an image file.' }, { status: 400 });
+    const contentType = request.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
+      return NextResponse.json({ error: 'Upload an image file.' }, { status: 400 });
+    }
 
-    const slug = String(form.get('slug') || '').trim();
-    if (!slug || !/^[a-z0-9-]{1,60}$/.test(slug)) {
-      return NextResponse.json({ error: 'Missing restaurant.' }, { status: 400 });
+    const bounded = await readBodyCapped(request, MAX_BODY_BYTES);
+    if (!bounded.ok) {
+      if (bounded.tooLarge) {
+        return NextResponse.json({ error: 'Images must be 4 MB or smaller.' }, { status: 413 });
+      }
+      return NextResponse.json({ error: 'Could not read the upload. Please try again.' }, { status: 400 });
     }
-    if (!canManageRestaurant(request, getRestaurantBySlug(slug))) {
-      return NextResponse.json({ error: 'You do not have access to this restaurant.' }, { status: 403 });
-    }
+
+    const form = await new Request('http://localhost/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body: new Blob([new Uint8Array(bounded.body)]),
+    })
+      .formData()
+      .catch(() => null);
+    if (!form) return NextResponse.json({ error: 'Upload an image file.' }, { status: 400 });
 
     const file = form.get('file');
     if (!(file instanceof File)) {

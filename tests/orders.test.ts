@@ -59,6 +59,17 @@ test('orders resolve prices server-side and are idempotent by client_token', asy
   assert.equal(dup.id, order.id);
   assert.equal(dup.duplicate, true);
 
+  // Reusing the token for a different payload is rejected, not treated as a duplicate.
+  const mismatched = await createOrder(
+    makeRequest('/api/orders', {
+      method: 'POST',
+      body: { ...payload, table_number: '99', items: [{ item_id: friesId, quantity: 3 }] },
+    })
+  );
+  assert.equal(mismatched.status, 409);
+  const mismatchData = await jsonBody<{ id?: string }>(mismatched);
+  assert.equal(mismatchData.id, undefined);
+
   // Only one order exists for that token.
   const ownerList = await listOrders(
     makeRequest('/api/orders', { cookie: guest.cookie })
@@ -73,9 +84,11 @@ test('orders resolve prices server-side and are idempotent by client_token', asy
       body: { ...payload, client_token: 'checkout-attempt-0002' },
     })
   );
-  const secondData = await jsonBody<{ id: string; duplicate: boolean }>(second);
+  const secondData = await jsonBody<{ id: string; order_number: number; duplicate: boolean }>(second);
   assert.notEqual(secondData.id, order.id);
   assert.equal(secondData.duplicate, false);
+  // Order numbers are restaurant-scoped and sequential.
+  assert.equal(secondData.order_number, order.order_number + 1);
 });
 
 test('order validation rejects bad items, unpublished menus and closed restaurants', async () => {
@@ -287,4 +300,113 @@ test('legacy ordering POST is retired and kitchen flow works', async () => {
   const resolveData = await jsonBody<{ status: string }>(resolve);
   assert.equal(resolve.status, 200);
   assert.equal(resolveData.status, 'RESOLVED');
+});
+
+test('public tracking minimises personal data and expires 24h after completion', async () => {
+  const { guest, burgerId } = await setupRestaurant();
+  const { POST: createOrder } = await import('../src/app/api/orders/route');
+  const kitchen = await import('../src/app/api/orders/[restaurantSlug]/route');
+  const tracking = await import('../src/app/api/public/orders/[orderId]/route');
+  const { run } = await import('../src/lib/db');
+
+  const placed = await createOrder(
+    makeRequest('/api/orders', {
+      method: 'POST',
+      body: {
+        restaurant_id: guest.id,
+        order_type: 'dine_in',
+        table_number: '17',
+        customer_name: 'Private Person',
+        customer_phone: '+15551234567',
+        notes: 'Call this number on arrival',
+        items: [{ item_id: burgerId, quantity: 1, notes: 'Allergy: sesame' }],
+      },
+    })
+  );
+  assert.equal(placed.status, 200);
+  const order = await jsonBody<{ id: string }>(placed);
+
+  const res = await tracking.GET(
+    makeRequest(`/api/public/orders/${order.id}`),
+    { params: Promise.resolve({ orderId: order.id }) }
+  );
+  assert.equal(res.status, 200);
+  const data = await jsonBody<{ order: Record<string, unknown> & { items: Record<string, unknown>[] } }>(res);
+  for (const field of ['customer_name', 'customer_phone', 'customer_email', 'notes', 'table_number', 'room_number']) {
+    assert.equal(field in data.order, false, `${field} must not be exposed publicly`);
+  }
+  assert.equal('notes' in data.order.items[0], false);
+  assert.equal(data.order.items[0].name, 'Smash Burger');
+
+  // Open orders remain trackable regardless of age.
+  run("UPDATE orders SET updated_at = datetime('now', '-3 days') WHERE id = ?", [order.id]);
+  const oldOpen = await tracking.GET(
+    makeRequest(`/api/public/orders/${order.id}`),
+    { params: Promise.resolve({ orderId: order.id }) }
+  );
+  assert.equal(oldOpen.status, 200);
+
+  // Completing starts the 24-hour tracking window.
+  for (const status of ['PREPARING', 'COMPLETED']) {
+    const change = await kitchen.PATCH(
+      makeRequest(`/api/orders/${guest.slug}`, {
+        method: 'PATCH',
+        body: { order_id: order.id, status },
+        cookie: guest.cookie,
+      }),
+      { params: Promise.resolve({ restaurantSlug: guest.slug }) }
+    );
+    assert.equal(change.status, 200);
+  }
+  const freshComplete = await tracking.GET(
+    makeRequest(`/api/public/orders/${order.id}`),
+    { params: Promise.resolve({ orderId: order.id }) }
+  );
+  assert.equal(freshComplete.status, 200);
+
+  run("UPDATE orders SET updated_at = datetime('now', '-25 hours') WHERE id = ?", [order.id]);
+  const expired = await tracking.GET(
+    makeRequest(`/api/public/orders/${order.id}`),
+    { params: Promise.resolve({ orderId: order.id }) }
+  );
+  assert.equal(expired.status, 410);
+});
+
+test('deleted dishes stay on kitchen tickets and historical order lines', async () => {
+  const { guest, menuId, burgerId } = await setupRestaurant();
+  const { POST: createOrder } = await import('../src/app/api/orders/route');
+  const { DELETE: deleteItem } = await import('../src/app/api/menus/[menuId]/items/[itemId]/route');
+  const kitchen = await import('../src/app/api/orders/[restaurantSlug]/route');
+
+  const placed = await createOrder(
+    makeRequest('/api/orders', {
+      method: 'POST',
+      body: { restaurant_id: guest.id, items: [{ item_id: burgerId, quantity: 2 }] },
+    })
+  );
+  const order = await jsonBody<{ id: string }>(placed);
+
+  const del = await deleteItem(
+    makeRequest(`/api/menus/${menuId}/items/${burgerId}`, {
+      method: 'DELETE',
+      cookie: guest.cookie,
+    }),
+    { params: Promise.resolve({ menuId, itemId: burgerId }) }
+  );
+  assert.equal(del.status, 200);
+
+  const feed = await kitchen.GET(
+    makeRequest(`/api/orders/${guest.slug}`, { cookie: guest.cookie }),
+    { params: Promise.resolve({ restaurantSlug: guest.slug }) }
+  );
+  assert.equal(feed.status, 200);
+  const feedData = await jsonBody<{
+    orders: { id: string; items: { name: string; quantity: number; unit_price: number; item_id: string | null }[] }[];
+  }>(feed);
+  const ticket = feedData.orders.find(o => o.id === order.id)!;
+  assert.ok(ticket);
+  assert.equal(ticket.items[0].name, 'Smash Burger');
+  assert.equal(ticket.items[0].quantity, 2);
+  assert.equal(ticket.items[0].unit_price, 14.5);
+  assert.equal(ticket.items[0].item_id, null);
 });

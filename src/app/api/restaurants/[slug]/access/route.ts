@@ -21,7 +21,7 @@ export async function GET(
     );
     if (!row) return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     if (!canManageRestaurant(request, row)) return forbidden();
-    if (!row.owner_key) {
+    if (row.user_id || !row.owner_key) {
       return NextResponse.json({ error: 'This restaurant is tied to an account — sign in to manage it.' }, { status: 404 });
     }
     return NextResponse.json({ recovery_key: row.owner_key, restaurant_name: row.name, slug });
@@ -53,10 +53,14 @@ export async function POST(
       );
       if (!row) throw new ApiError(404, 'Restaurant not found');
       if (!canManageRestaurant(request, row)) return forbidden();
-      if (!row.owner_key) {
+      if (row.user_id || !row.owner_key) {
         throw new ApiError(404, 'This restaurant is tied to an account — sign in to manage it.');
       }
-      run('UPDATE restaurants SET owner_key = ? WHERE owner_key = ?', [newKey, row.owner_key]);
+      run(
+        `UPDATE restaurants SET owner_key = ?
+         WHERE owner_key = ? AND (user_id IS NULL OR user_id = '')`,
+        [newKey, row.owner_key]
+      );
       return { recovery_key: newKey, restaurant_name: row.name, slug };
     });
 

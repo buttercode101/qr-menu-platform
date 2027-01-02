@@ -4,6 +4,12 @@ import { verifySessionToken } from '@/lib/auth';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { orderCreateSchema } from '@/lib/validation';
 import { ApiError, errorResponse } from '@/lib/api-error';
+import {
+  cleanOrderText,
+  normalizeOrderQuantity,
+  normalizeOrderType,
+  orderFingerprint,
+} from '@/lib/order-fingerprint';
 
 // GET /api/orders - orders across the current owner's restaurants (session or guest cookie)
 export async function GET(request: NextRequest) {
@@ -18,7 +24,11 @@ export async function GET(request: NextRequest) {
       restaurantIds = getAll<{ id: string }>('SELECT id FROM restaurants WHERE user_id = ?', [user.id]).map(r => r.id);
     }
     if (restaurantIds.length === 0 && ownerKey) {
-      restaurantIds = getAll<{ id: string }>('SELECT id FROM restaurants WHERE owner_key = ?', [ownerKey]).map(r => r.id);
+      restaurantIds = getAll<{ id: string }>(
+        `SELECT id FROM restaurants
+         WHERE owner_key = ? AND (user_id IS NULL OR user_id = '')`,
+        [ownerKey]
+      ).map(r => r.id);
     }
     if (restaurantIds.length === 0) {
       return NextResponse.json({ orders: [] });
@@ -36,15 +46,52 @@ export async function GET(request: NextRequest) {
   }
 }
 
-function cleanText(value: unknown, max = 120): string | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value).slice(0, max);
-  return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
+function cleanClientToken(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const token = value.trim();
+  return token.length >= 8 ? token.slice(0, 100) : null;
+}
+
+type ExistingOrder = {
+  id: string;
+  order_number: number;
+  status: string;
+  total_amount: number;
+  client_fingerprint: string | null;
+};
+
+/**
+ * Resolve a client token to an existing order. The token only refers to the
+ * same order if the request payload matches the original fingerprint; reusing
+ * it for a different cart/contact is rejected with 409.
+ */
+function resolveDuplicateOrder(restaurantId: string, clientToken: string, fingerprint: string) {
+  const existing = get<ExistingOrder>(
+    `SELECT id, order_number, status, total_amount, client_fingerprint
+     FROM orders WHERE restaurant_id = ? AND client_token = ?`,
+    [restaurantId, clientToken]
+  );
+  if (!existing) return null;
+  if ((existing.client_fingerprint || '') !== fingerprint) {
+    throw new ApiError(
+      409,
+      'This checkout token was already used for a different order. Please refresh the menu and try again.'
+    );
+  }
+  return {
+    id: existing.id,
+    order_number: existing.order_number,
+    status: existing.status,
+    total_amount: existing.total_amount,
+    duplicate: true,
+  };
 }
 
 // POST /api/orders - create a new customer order.
 // - Runs in a single transaction (order + items + analytics).
 // - Resolves every price server-side from the restaurant's published menus.
-// - Accepts a client_token for idempotent retries / double-submit protection.
+// - Accepts a client_token for idempotent retries / double-submit protection
+//   and verifies the payload fingerprint before returning an existing order.
 export async function POST(request: NextRequest) {
   await syncDatabase();
   const limited = await enforceRateLimit(request, 'orders', 25, 60_000);
@@ -58,6 +105,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid order data' }, { status: 400 });
     }
     const input = parsed.data;
+    const fingerprint = orderFingerprint(input);
 
     const result = await mutateDatabase(() => {
       const restaurant = get<{ id: string; accepting_orders: number | null }>(
@@ -65,45 +113,32 @@ export async function POST(request: NextRequest) {
         [input.restaurant_id]
       );
       if (!restaurant) throw new ApiError(404, 'Restaurant not found');
+
+      const clientToken = cleanClientToken(input.client_token);
+
+      // Idempotency: a retried submission with the same payload returns the
+      // original order; the same token with a different payload is rejected.
+      if (clientToken) {
+        const existing = resolveDuplicateOrder(restaurant.id, clientToken, fingerprint);
+        if (existing) return existing;
+      }
+
       if (restaurant.accepting_orders === 0) {
         throw new ApiError(409, 'This restaurant is not accepting orders right now. Please try again shortly.');
       }
 
-      const clientToken =
-        typeof input.client_token === 'string' && input.client_token.trim().length >= 8
-          ? input.client_token.trim().slice(0, 100)
-          : null;
-
-      // Idempotency: a retried submission returns the original order.
-      if (clientToken) {
-        const existing = get<{
-          id: string;
-          order_number: number;
-          status: string;
-          total_amount: number;
-        }>(
-          `SELECT id, order_number, status, total_amount FROM orders
-           WHERE restaurant_id = ? AND client_token = ?`,
-          [restaurant.id, clientToken]
-        );
-        if (existing) {
-          return {
-            id: existing.id,
-            order_number: existing.order_number,
-            status: existing.status,
-            total_amount: existing.total_amount,
-            duplicate: true,
-          };
-        }
-      }
-
       // Resolve each line against the restaurant's real, published menu.
-      const resolved: { item_id: string; quantity: number; unit_price: number; notes: string }[] = [];
+      const resolved: {
+        item_id: string;
+        item_name: string;
+        quantity: number;
+        unit_price: number;
+        notes: string;
+      }[] = [];
       for (const raw of input.items) {
-        const rawQty = Math.floor(Number(raw.quantity));
-        const quantity = Number.isFinite(rawQty) ? Math.max(1, Math.min(99, rawQty)) : 1;
-        const menuItem = get<{ id: string; price: number; is_available: number }>(
-          `SELECT i.id, i.price, i.is_available
+        const quantity = normalizeOrderQuantity(raw.quantity);
+        const menuItem = get<{ id: string; name: string; price: number; is_available: number }>(
+          `SELECT i.id, i.name, i.price, i.is_available
            FROM items i JOIN menus m ON m.id = i.menu_id
            WHERE i.id = ? AND m.restaurant_id = ? AND COALESCE(m.is_published, 1) = 1`,
           [raw.item_id, restaurant.id]
@@ -116,54 +151,61 @@ export async function POST(request: NextRequest) {
         }
         resolved.push({
           item_id: menuItem.id,
+          item_name: menuItem.name,
           quantity,
           unit_price: Number(menuItem.price),
           notes: typeof raw.notes === 'string' ? raw.notes.trim().slice(0, 200) : '',
         });
       }
 
-      const allowedTypes = new Set(['dine_in', 'pickup', 'delivery']);
-      const orderType =
-        input.order_type && allowedTypes.has(input.order_type) ? input.order_type : 'pickup';
-
+      const orderType = normalizeOrderType(input.order_type);
       const orderId = crypto.randomUUID();
-      let orderNumber = Math.floor(Math.random() * 90000) + 10000;
-      for (let i = 0; i < 8; i++) {
-        const clash = get<{ id: string }>(
-          'SELECT id FROM orders WHERE restaurant_id = ? AND order_number = ?',
-          [restaurant.id, orderNumber]
-        );
-        if (!clash) break;
-        orderNumber = Math.floor(Math.random() * 90000) + 10000;
-      }
+
+      // Restaurant-scoped sequential order number. Mutations are serialized
+      // inside BEGIN IMMEDIATE and the unique index enforces the invariant.
+      const nextNumber = get<{ next: number }>(
+        'SELECT COALESCE(MAX(order_number), 9999) + 1 AS next FROM orders WHERE restaurant_id = ?',
+        [restaurant.id]
+      );
+      const orderNumber = Number(nextNumber?.next || 10000);
 
       const total = Math.round(
         resolved.reduce((sum, item) => sum + item.quantity * item.unit_price, 0) * 100
       ) / 100;
 
       run(
-        `INSERT INTO orders (id, restaurant_id, order_number, status, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, total_amount, client_token)
-         VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO orders (id, restaurant_id, order_number, status, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, total_amount, client_token, client_fingerprint)
+         VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           orderId,
           restaurant.id,
           orderNumber,
           orderType,
-          cleanText(input.table_number, 20),
-          cleanText(input.room_number, 20),
-          cleanText(input.customer_name, 80),
-          cleanText(input.customer_phone, 40),
-          cleanText(input.customer_email, 120),
-          cleanText(input.notes, 500),
+          cleanOrderText(input.table_number, 20),
+          cleanOrderText(input.room_number, 20),
+          cleanOrderText(input.customer_name, 80),
+          cleanOrderText(input.customer_phone, 40),
+          cleanOrderText(input.customer_email, 120),
+          cleanOrderText(input.notes, 500),
           total,
           clientToken,
+          clientToken ? fingerprint : null,
         ]
       );
 
       for (const item of resolved) {
         run(
-          `INSERT INTO order_items (id, order_id, item_id, quantity, unit_price, notes) VALUES (?, ?, ?, ?, ?, ?)`,
-          [crypto.randomUUID(), orderId, item.item_id, item.quantity, item.unit_price, item.notes]
+          `INSERT INTO order_items (id, order_id, item_id, item_name, quantity, unit_price, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            crypto.randomUUID(),
+            orderId,
+            item.item_id,
+            item.item_name,
+            item.quantity,
+            item.unit_price,
+            item.notes,
+          ]
         );
       }
 
@@ -191,20 +233,18 @@ export async function POST(request: NextRequest) {
       )
     ) {
       const parsed = orderCreateSchema.safeParse(rawBody);
-      if (parsed.success && parsed.data.client_token) {
+      const token = parsed.success ? cleanClientToken(parsed.data.client_token) : null;
+      if (parsed.success && token) {
+        const fingerprint = orderFingerprint(parsed.data);
         try {
-          const existing = await mutateDatabase(() =>
-            get<{ id: string; order_number: number; status: string; total_amount: number }>(
-              `SELECT id, order_number, status, total_amount FROM orders
-               WHERE restaurant_id = ? AND client_token = ?`,
-              [parsed.data.restaurant_id, parsed.data.client_token]
-            )
+          const existing = await mutateDatabase(
+            () => resolveDuplicateOrder(parsed.data.restaurant_id, token, fingerprint) ?? null
           );
           if (existing) {
-            return NextResponse.json({ ...existing, duplicate: true });
+            return NextResponse.json(existing);
           }
-        } catch {
-          // fall through to the standard error response
+        } catch (raceError) {
+          return errorResponse(raceError, 'Create order error');
         }
       }
     }

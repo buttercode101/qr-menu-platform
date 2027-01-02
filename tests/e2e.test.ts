@@ -225,8 +225,43 @@ test('mutations are serialized and idempotent under concurrency', async () => {
       )
     )
   );
-  const noTokenBodies = await Promise.all(noToken.map(r => jsonBody<{ id: string }>(r)));
+  const noTokenBodies = await Promise.all(
+    noToken.map(r => jsonBody<{ id: string; order_number: number }>(r))
+  );
   assert.equal(new Set(noTokenBodies.map(b => b.id)).size, 3);
+  assert.equal(new Set(noTokenBodies.map(b => b.order_number)).size, 3);
+
+  // Two independent restaurants can be written concurrently without loss.
+  const other = await createGuestRestaurant('Concurrent Bistro');
+  const { PATCH: patchRestaurant } = await import('../src/app/api/restaurants/[slug]/route');
+  const [writeA, writeB] = await Promise.all([
+    patchRestaurant(
+      makeRequest(`/api/restaurants/${guest.slug}`, {
+        method: 'PATCH',
+        body: { name: 'Concurrent Cafe A' },
+        cookie: guest.cookie,
+      }),
+      { params: Promise.resolve({ slug: guest.slug }) }
+    ),
+    patchRestaurant(
+      makeRequest(`/api/restaurants/${other.slug}`, {
+        method: 'PATCH',
+        body: { name: 'Concurrent Bistro B' },
+        cookie: other.cookie,
+      }),
+      { params: Promise.resolve({ slug: other.slug }) }
+    ),
+  ]);
+  assert.equal(writeA.status, 200);
+  assert.equal(writeB.status, 200);
+  assert.equal(
+    get<{ name: string }>('SELECT name FROM restaurants WHERE id = ?', [guest.id])?.name,
+    'Concurrent Cafe A'
+  );
+  assert.equal(
+    get<{ name: string }>('SELECT name FROM restaurants WHERE id = ?', [other.id])?.name,
+    'Concurrent Bistro B'
+  );
 });
 
 test('durable rate limiting blocks repeated attempts from one IP', async () => {
@@ -264,4 +299,22 @@ test('durable rate limiting blocks repeated attempts from one IP', async () => {
     })
   );
   assert.equal(other.status, 404);
+
+  // Simultaneous attempts from one IP still enforce the shared counter.
+  const burstIp = '203.0.113.77';
+  const burst = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      recover(
+        makeRequest('/api/auth/recover', {
+          method: 'POST',
+          body: { key: 'nonexistent-recovery-key-000000' },
+          ip: burstIp,
+        })
+      )
+    )
+  );
+  const burstStatuses = burst.map(r => r.status);
+  assert.ok(burstStatuses.every(s => s === 404 || s === 429));
+  assert.equal(burstStatuses.filter(s => s === 404).length, 5);
+  assert.equal(burstStatuses.filter(s => s === 429).length, 3);
 });

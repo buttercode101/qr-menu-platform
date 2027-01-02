@@ -22,7 +22,7 @@ type OrderRow = {
 };
 
 type OrderLine = {
-  item_id: string;
+  item_id: string | null;
   name: string;
   quantity: number;
   unit_price: number;
@@ -64,8 +64,11 @@ export async function GET(
     );
 
     // Attach line items so the kitchen can see exactly what was ordered.
-    const lineItems = getAll<{ order_id: string; item_id: string; name: string | null; quantity: number; unit_price: number; notes: string | null }>(
-      `SELECT oi.order_id, oi.item_id, i.name, oi.quantity, oi.unit_price, oi.notes
+    // item_name is the snapshot captured at checkout; it survives dish deletion.
+    const lineItems = getAll<{ order_id: string; item_id: string | null; name: string | null; quantity: number; unit_price: number; notes: string | null }>(
+      `SELECT oi.order_id, oi.item_id,
+              COALESCE(NULLIF(oi.item_name, ''), i.name) AS name,
+              oi.quantity, oi.unit_price, oi.notes
        FROM order_items oi
        LEFT JOIN items i ON i.id = oi.item_id
        WHERE oi.order_id IN (SELECT id FROM orders WHERE restaurant_id = ?)

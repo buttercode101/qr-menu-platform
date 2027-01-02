@@ -52,7 +52,9 @@ export async function GET(request: NextRequest) {
 
     if (restaurants.length === 0 && ownerKey) {
       restaurants = getAll<RestaurantRow>(
-        `SELECT ${ownerColumns} FROM restaurants WHERE owner_key = ? ORDER BY created_at DESC`,
+        `SELECT ${ownerColumns} FROM restaurants
+         WHERE owner_key = ? AND (user_id IS NULL OR user_id = '')
+         ORDER BY created_at DESC`,
         [ownerKey]
       );
     }
@@ -82,9 +84,9 @@ export async function POST(request: NextRequest) {
     const sessionUser = sessionToken ? verifySessionToken(sessionToken) : null;
     const existingOwnerKey = request.cookies.get('owner_key')?.value || '';
 
-    // Never accept a client-supplied user_id. Ownership comes from the verified
-    // session, or from a fresh guest recovery key.
-    const ownerKey = existingOwnerKey || (sessionUser ? '' : crypto.randomUUID());
+    // Never accept a client-supplied user_id. An account session always owns
+    // the restaurant outright (no guest key); guests get a fresh recovery key.
+    const ownerKey = sessionUser ? '' : existingOwnerKey || crypto.randomUUID();
     const currencyCode = /^[A-Z]{3}$/.test(String(currency || '').toUpperCase())
       ? String(currency).toUpperCase()
       : 'USD';

@@ -107,6 +107,77 @@ test('account-owned restaurants bind to the verified session, not request body',
   const claimData = await jsonBody<{ restaurants: { slug: string }[] }>(claimList);
   assert.ok(claimData.restaurants.some(r => r.slug === guest.slug));
 
+  // Claiming revokes the guest recovery key and cannot be undone/reassigned.
+  const claimedRow = get<{ owner_key: string | null; user_id: string; claimed_at: string | null }>(
+    'SELECT owner_key, user_id, claimed_at FROM restaurants WHERE slug = ?',
+    [guest.slug]
+  );
+  assert.equal(claimedRow?.owner_key, null);
+  assert.ok(claimedRow?.user_id);
+  assert.ok(claimedRow?.claimed_at);
+
+  const oldKeyPatch = await (await import('../src/app/api/restaurants/[slug]/route')).PATCH(
+    makeRequest(`/api/restaurants/${guest.slug}`, {
+      method: 'PATCH',
+      body: { name: 'Old Key Hijack' },
+      cookie: guest.cookie,
+    }),
+    { params: Promise.resolve({ slug: guest.slug }) }
+  );
+  assert.equal(oldKeyPatch.status, 403);
+
+  const accessAfterClaim = await (await import('../src/app/api/restaurants/[slug]/access/route')).GET(
+    makeRequest(`/api/restaurants/${guest.slug}/access`, {
+      cookie: cookieHeader({ session_token: claimSession }),
+    }),
+    { params: Promise.resolve({ slug: guest.slug }) }
+  );
+  assert.equal(accessAfterClaim.status, 404);
+
+  const recoverOld = await (await import('../src/app/api/auth/recover/route')).POST(
+    makeRequest('/api/auth/recover', {
+      method: 'POST',
+      body: { key: guest.ownerKey },
+    })
+  );
+  assert.equal(recoverOld.status, 404);
+
+  // Another account holding the old copied guest key cannot take over or reassign it.
+  const secondClaim = await signup(
+    makeRequest('/api/auth/signup', {
+      method: 'POST',
+      body: { email: 'second-claimer@example.com', password: 'StrongPass123!' },
+      cookie: guest.cookie,
+    })
+  );
+  assert.equal(secondClaim.status, 200);
+  const secondSession = cookieValue(secondClaim, 'session_token')!;
+  const secondList = await list(
+    makeRequest('/api/restaurants', { cookie: cookieHeader({ session_token: secondSession }) })
+  );
+  const secondData = await jsonBody<{ restaurants: { slug: string }[] }>(secondList);
+  assert.equal(secondData.restaurants.some(r => r.slug === guest.slug), false);
+  const secondPatch = await (await import('../src/app/api/restaurants/[slug]/route')).PATCH(
+    makeRequest(`/api/restaurants/${guest.slug}`, {
+      method: 'PATCH',
+      body: { name: 'Second Claim Hijack' },
+      cookie: guest.cookie,
+    }),
+    { params: Promise.resolve({ slug: guest.slug }) }
+  );
+  assert.equal(secondPatch.status, 403);
+
+  // The original claiming account still manages its restaurant via session.
+  const ownerPatch = await (await import('../src/app/api/restaurants/[slug]/route')).PATCH(
+    makeRequest(`/api/restaurants/${guest.slug}`, {
+      method: 'PATCH',
+      body: { name: 'Claimed Kitchen Renamed' },
+      cookie: cookieHeader({ session_token: claimSession }),
+    }),
+    { params: Promise.resolve({ slug: guest.slug }) }
+  );
+  assert.equal(ownerPatch.status, 200);
+
   const res = await create(
     makeRequest('/api/restaurants', {
       method: 'POST',
@@ -261,4 +332,97 @@ test('draft menus stay private until published', async () => {
     { params: Promise.resolve({ slug: guest.slug, menuId: draftId }) }
   );
   assert.equal(draftPublicNow.status, 200);
+});
+
+test('one restaurant owner cannot read or mutate another restaurant by menu or slug', async () => {
+  const ownerA = await createGuestRestaurant('Cross A');
+  const ownerB = await createGuestRestaurant('Cross B');
+  const { menuId: menuB } = await getMenus(ownerB.slug, ownerB.cookie);
+  const itemB = await createItem(menuB!, { name: 'B Signature', price: 12 }, ownerB.cookie);
+  assert.equal(itemB.res.status, 200);
+
+  const { PATCH: patchItem, DELETE: deleteItem } = await import(
+    '../src/app/api/menus/[menuId]/items/[itemId]/route'
+  );
+  const { POST: createItemRoute } = await import('../src/app/api/menus/[menuId]/items/route');
+  const { POST: importRoute } = await import('../src/app/api/menus/[menuId]/items/import/route');
+  const kitchen = await import('../src/app/api/orders/[restaurantSlug]/route');
+  const { POST: upload } = await import('../src/app/api/uploads/route');
+
+  const patchForeign = await patchItem(
+    makeRequest(`/api/menus/${menuB}/items/${itemB.data.id}`, {
+      method: 'PATCH',
+      body: { price: 1 },
+      cookie: ownerA.cookie,
+    }),
+    { params: Promise.resolve({ menuId: menuB!, itemId: itemB.data.id }) }
+  );
+  assert.equal(patchForeign.status, 403);
+
+  const deleteForeign = await deleteItem(
+    makeRequest(`/api/menus/${menuB}/items/${itemB.data.id}`, {
+      method: 'DELETE',
+      cookie: ownerA.cookie,
+    }),
+    { params: Promise.resolve({ menuId: menuB!, itemId: itemB.data.id }) }
+  );
+  assert.equal(deleteForeign.status, 403);
+
+  const createForeign = await createItemRoute(
+    makeRequest(`/api/menus/${menuB}/items`, {
+      method: 'POST',
+      body: { name: 'Injected Dish', price: 1 },
+      cookie: ownerA.cookie,
+    }),
+    { params: Promise.resolve({ menuId: menuB! }) }
+  );
+  assert.equal(createForeign.status, 403);
+
+  const importForeign = await importRoute(
+    makeRequest(`/api/menus/${menuB}/items/import`, {
+      method: 'POST',
+      body: { categories: [{ name: 'Hijack', items: [{ name: 'Free Lunch', price: 0 }] }] },
+      cookie: ownerA.cookie,
+    }),
+    { params: Promise.resolve({ menuId: menuB! }) }
+  );
+  assert.equal(importForeign.status, 403);
+
+  const kitchenRead = await kitchen.GET(
+    makeRequest(`/api/orders/${ownerB.slug}`, { cookie: ownerA.cookie }),
+    { params: Promise.resolve({ restaurantSlug: ownerB.slug }) }
+  );
+  assert.equal(kitchenRead.status, 403);
+
+  const kitchenPatch = await kitchen.PATCH(
+    makeRequest(`/api/orders/${ownerB.slug}`, {
+      method: 'PATCH',
+      body: { order_id: 'anything', status: 'CANCELLED' },
+      cookie: ownerA.cookie,
+    }),
+    { params: Promise.resolve({ restaurantSlug: ownerB.slug }) }
+  );
+  assert.equal(kitchenPatch.status, 403);
+
+  const uploadForeign = await upload(
+    makeRequest(`/api/uploads?slug=${ownerB.slug}`, {
+      method: 'POST',
+      rawBody: 'not-even-read',
+      headers: { 'content-type': 'application/json' },
+      cookie: ownerA.cookie,
+    })
+  );
+  assert.equal(uploadForeign.status, 403);
+
+  // The legitimate owner still sees the untouched dish.
+  const { GET: listItems } = await import('../src/app/api/menus/[menuId]/items/route');
+  const ownerList = await listItems(
+    makeRequest(`/api/menus/${menuB}/items`, { cookie: ownerB.cookie }),
+    { params: Promise.resolve({ menuId: menuB! }) }
+  );
+  assert.equal(ownerList.status, 200);
+  const ownerData = await jsonBody<{ items: { id: string; name: string; price: number }[] }>(ownerList);
+  assert.equal(ownerData.items.length, 1);
+  assert.equal(ownerData.items[0].name, 'B Signature');
+  assert.equal(ownerData.items[0].price, 12);
 });

@@ -33,9 +33,8 @@ function makePng(width: number, height: number): Buffer {
   ]);
 }
 
-function uploadForm(slug: string, bytes: Buffer, name = 'photo.png', type = 'image/png'): FormData {
+function uploadForm(bytes: Buffer, name = 'photo.png', type = 'image/png'): FormData {
   const form = new FormData();
-  form.set('slug', slug);
   form.set('file', new File([new Uint8Array(bytes)], name, { type }));
   return form;
 }
@@ -55,59 +54,79 @@ test('uploads validate ownership, real image content and dimensions', async () =
   const { POST, GET } = await import('../src/app/api/uploads/route');
 
   const anon = await POST(
-    makeRequest('/api/uploads', { method: 'POST', form: uploadForm(guest.slug, makePng(10, 10)) })
+    makeRequest(`/api/uploads?slug=${guest.slug}`, { method: 'POST', form: uploadForm(makePng(10, 10)) })
   );
   assert.equal(anon.status, 403);
 
-  const wrongOwner = await POST(
-    makeRequest('/api/uploads', {
+  // A forged credential cookie is rejected before the body is read/parsed.
+  const forgedEarly = await POST(
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
       method: 'POST',
-      form: uploadForm(guest.slug, makePng(10, 10)),
+      rawBody: 'x'.repeat(2 * 1024 * 1024),
+      headers: { 'content-type': 'application/json' },
+      cookie: cookieHeader({ owner_key: 'wrong-key-1234567890' }),
+    })
+  );
+  assert.equal(forgedEarly.status, 403);
+
+  const wrongOwner = await POST(
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
+      method: 'POST',
+      form: uploadForm(makePng(10, 10)),
       cookie: cookieHeader({ owner_key: 'wrong-key-1234567890' }),
     })
   );
   assert.equal(wrongOwner.status, 403);
 
-  const fake = await POST(
+  const missingSlug = await POST(
     makeRequest('/api/uploads', {
       method: 'POST',
-      form: uploadForm(guest.slug, Buffer.from('<script>alert(1)</script>not an image'), 'evil.png'),
+      form: uploadForm(makePng(10, 10)),
+      cookie: guest.cookie,
+    })
+  );
+  assert.equal(missingSlug.status, 400);
+
+  const fake = await POST(
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
+      method: 'POST',
+      form: uploadForm(Buffer.from('<script>alert(1)</script>not an image'), 'evil.png'),
       cookie: guest.cookie,
     })
   );
   assert.equal(fake.status, 400);
 
   const truncated = await POST(
-    makeRequest('/api/uploads', {
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
       method: 'POST',
-      form: uploadForm(guest.slug, makePng(100, 100).subarray(0, 40)),
+      form: uploadForm(makePng(100, 100).subarray(0, 40)),
       cookie: guest.cookie,
     })
   );
   assert.equal(truncated.status, 400);
 
   const huge = await POST(
-    makeRequest('/api/uploads', {
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
       method: 'POST',
-      form: uploadForm(guest.slug, makePng(9000, 9000)),
+      form: uploadForm(makePng(9000, 9000)),
       cookie: guest.cookie,
     })
   );
   assert.equal(huge.status, 400);
 
   const tooLarge = await POST(
-    makeRequest('/api/uploads', {
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
       method: 'POST',
-      form: uploadForm(guest.slug, Buffer.alloc(4 * 1024 * 1024 + 1, 1)),
+      form: uploadForm(Buffer.alloc(4 * 1024 * 1024 + 1, 1)),
       cookie: guest.cookie,
     })
   );
   assert.equal(tooLarge.status, 413);
 
   const ok = await POST(
-    makeRequest('/api/uploads', {
+    makeRequest(`/api/uploads?slug=${guest.slug}`, {
       method: 'POST',
-      form: uploadForm(guest.slug, makePng(640, 480)),
+      form: uploadForm(makePng(640, 480)),
       cookie: guest.cookie,
     })
   );

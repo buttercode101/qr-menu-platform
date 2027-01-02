@@ -16,8 +16,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'That recovery key doesn’t look right.' }, { status: 400 });
     }
 
+    // Recovery keys only grant access to unclaimed guest restaurants. Once an
+    // account claims a restaurant its guest key is revoked.
     const restaurants = getAll<{ slug: string; name: string }>(
-      'SELECT slug, name FROM restaurants WHERE owner_key = ? ORDER BY created_at DESC',
+      `SELECT slug, name FROM restaurants
+       WHERE owner_key = ? AND (user_id IS NULL OR user_id = '')
+       ORDER BY created_at DESC`,
       [key]
     );
     if (restaurants.length === 0) {
