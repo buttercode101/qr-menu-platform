@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { join } from 'path';
 import { existsSync, readFileSync, writeFileSync, renameSync, rmSync } from 'fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { get as blobGet, head as blobHead, put as blobPut } from '@vercel/blob';
 
 const IS_VERCEL = !!process.env.VERCEL;
 const IS_BUILD = process.env.NEXT_PHASE === 'phase-production-build';
@@ -70,31 +70,27 @@ function withExclusive<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function syncFromBlob(force: boolean): Promise<void> {
-  if (!blobStoreEnabled()) return;
-  let res;
+// Authoritative ETag from the Blob metadata API (the same API used by put()).
+// The download response's ETag header can be missing/different for private blobs,
+// so we never use it for conditional writes.
+async function remoteEtag(): Promise<string | null> {
   try {
-    res = await blobGet(BLOB_PATHNAME, {
-      access: 'private',
-      useCache: false,
-      ...(!force && currentEtag && existsSync(DB_PATH) ? { ifNoneMatch: currentEtag } : {}),
-      ...blobAuth(),
-    });
+    const meta = await blobHead(BLOB_PATHNAME, blobAuth());
+    return meta.etag || null;
   } catch (err) {
     const message = (err as Error)?.message || String(err);
-    if (/not found|404/i.test(message)) {
-      currentEtag = null;
-      return;
-    }
+    if (/not found|404/i.test(message)) return null;
     throw err;
   }
-  if (!res) {
-    currentEtag = null;
-    return;
-  }
-  if (res.blob?.etag) currentEtag = res.blob.etag;
-  if (res.statusCode === 304 || !res.stream) return;
+}
 
+async function downloadSnapshot(): Promise<Buffer | null> {
+  const res = await blobGet(BLOB_PATHNAME, {
+    access: 'private',
+    useCache: false,
+    ...blobAuth(),
+  });
+  if (!res || !res.stream) return null;
   const reader = res.stream.getReader();
   const chunks: Uint8Array[] = [];
   for (;;) {
@@ -102,17 +98,45 @@ async function syncFromBlob(force: boolean): Promise<void> {
     if (done) break;
     if (value) chunks.push(Buffer.from(value));
   }
-  if (chunks.length === 0) return;
-  const buffer = Buffer.concat(chunks);
-  if (buffer.length === 0) return;
+  if (chunks.length === 0) return null;
+  return Buffer.concat(chunks);
+}
 
-  let isSame = false;
-  try {
-    isSame = existsSync(DB_PATH) && readFileSync(DB_PATH).equals(buffer);
-  } catch {
-    isSame = false;
+async function syncFromBlob(): Promise<void> {
+  if (!blobStoreEnabled()) return;
+
+  // Compare metadata ETags first: if our local snapshot is already current,
+  // we avoid downloading the database entirely.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const etag = await remoteEtag();
+    if (etag === null) {
+      currentEtag = null;
+      return;
+    }
+    if (currentEtag === etag && existsSync(DB_PATH)) return;
+
+    const buffer = await downloadSnapshot();
+    if (!buffer || buffer.length === 0) {
+      currentEtag = null;
+      return;
+    }
+
+    // Guard against a write landing while we were downloading: confirm the
+    // metadata ETag still matches before adopting the downloaded snapshot.
+    const verifiedEtag = await remoteEtag();
+    if (verifiedEtag !== etag) continue;
+
+    let isSame = false;
+    try {
+      isSame = existsSync(DB_PATH) && readFileSync(DB_PATH).equals(buffer);
+    } catch {
+      isSame = false;
+    }
+    if (!isSame) replaceLocalDb(buffer);
+    currentEtag = etag;
+    return;
   }
-  if (!isSame) replaceLocalDb(buffer);
+  throw new Error('Database snapshot kept changing while syncing. Please try again.');
 }
 
 let initialSyncPromise: Promise<void> | null = null;
@@ -122,7 +146,7 @@ function ensureInitialSync(): Promise<void> {
   if (!initialSyncPromise) {
     initialSyncPromise = withExclusive(async () => {
       try {
-        await syncFromBlob(false);
+        await syncFromBlob();
       } catch (err) {
         console.error('Initial database sync failed:', (err as Error)?.message || err);
       }
@@ -141,7 +165,7 @@ export async function syncDatabase(): Promise<void> {
   await ensureInitialSync();
   await withExclusive(async () => {
     try {
-      await syncFromBlob(false);
+      await syncFromBlob();
     } catch (err) {
       // Reads may fall back to the local copy on a transient network error;
       // writes always require a fresh snapshot (see mutateDatabase).
@@ -218,7 +242,7 @@ export async function mutateDatabase<T>(fn: () => T): Promise<T> {
     const maxAttempts = 6;
     let lastError: unknown = null;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      await syncFromBlob(true);
+      await syncFromBlob();
       const expectedEtag = currentEtag;
       const result = runTransaction(fn);
 
