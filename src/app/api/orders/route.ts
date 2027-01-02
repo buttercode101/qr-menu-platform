@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, getAll, persistDatabase, syncDatabase } from '@/lib/db';
+import { get, run, getAll, mutateDatabase, syncDatabase } from '@/lib/db';
 import { verifySessionToken } from '@/lib/auth';
-import { rateLimit } from '@/lib/rate-limit';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { orderCreateSchema } from '@/lib/validation';
+import { ApiError, errorResponse } from '@/lib/api-error';
 
 // GET /api/orders - orders across the current owner's restaurants (session or guest cookie)
 export async function GET(request: NextRequest) {
@@ -34,104 +36,178 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/orders - create a new customer order. Prices are always resolved server-side.
+function cleanText(value: unknown, max = 120): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value).slice(0, max);
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
+}
+
+// POST /api/orders - create a new customer order.
+// - Runs in a single transaction (order + items + analytics).
+// - Resolves every price server-side from the restaurant's published menus.
+// - Accepts a client_token for idempotent retries / double-submit protection.
 export async function POST(request: NextRequest) {
   await syncDatabase();
-  const limited = rateLimit(request, 'orders', 25, 60_000);
-  if (!limited.ok) {
-    return NextResponse.json(
-      { error: 'Too many orders in a short time. Please wait a moment and try again.' },
-      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } }
-    );
-  }
-  try {
-    const body = await request.json();
-    const { restaurant_id, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, items } = body;
+  const limited = await enforceRateLimit(request, 'orders', 25, 60_000);
+  if (limited) return limited;
 
-    if (!restaurant_id || !Array.isArray(items) || items.length === 0) {
+  let rawBody: unknown = null;
+  try {
+    rawBody = await request.json().catch(() => null);
+    const parsed = orderCreateSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid order data' }, { status: 400 });
     }
+    const input = parsed.data;
 
-    const restaurant = get<{ id: string; accepting_orders: number | null }>('SELECT id, accepting_orders FROM restaurants WHERE id = ?', [restaurant_id]);
-    if (!restaurant) {
-      return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
-    }
-    if (restaurant.accepting_orders === 0) {
-      return NextResponse.json({ error: 'This restaurant is not accepting orders right now. Please try again shortly.' }, { status: 409 });
-    }
-
-    // Resolve each line against the restaurant's real menu to prevent price tampering
-    const resolved: { item_id: string; quantity: number; unit_price: number; notes: string }[] = [];
-    for (const raw of items) {
-      const quantity = Math.max(1, Math.min(99, Math.floor(Number(raw.quantity) || 0)));
-      const menuItem = get<{ id: string; price: number; is_available: number }>(
-        `SELECT i.id, i.price, i.is_available
-         FROM items i JOIN menus m ON m.id = i.menu_id
-         WHERE i.id = ? AND m.restaurant_id = ?`,
-        [raw.item_id, restaurant_id]
+    const result = await mutateDatabase(() => {
+      const restaurant = get<{ id: string; accepting_orders: number | null }>(
+        'SELECT id, accepting_orders FROM restaurants WHERE id = ?',
+        [input.restaurant_id]
       );
-      if (!menuItem) {
-        return NextResponse.json({ error: 'One of the dishes is no longer on the menu.' }, { status: 400 });
+      if (!restaurant) throw new ApiError(404, 'Restaurant not found');
+      if (restaurant.accepting_orders === 0) {
+        throw new ApiError(409, 'This restaurant is not accepting orders right now. Please try again shortly.');
       }
-      if (menuItem.is_available === 0) {
-        return NextResponse.json({ error: 'One of the dishes just sold out. Please refresh the menu.' }, { status: 409 });
+
+      const clientToken =
+        typeof input.client_token === 'string' && input.client_token.trim().length >= 8
+          ? input.client_token.trim().slice(0, 100)
+          : null;
+
+      // Idempotency: a retried submission returns the original order.
+      if (clientToken) {
+        const existing = get<{
+          id: string;
+          order_number: number;
+          status: string;
+          total_amount: number;
+        }>(
+          `SELECT id, order_number, status, total_amount FROM orders
+           WHERE restaurant_id = ? AND client_token = ?`,
+          [restaurant.id, clientToken]
+        );
+        if (existing) {
+          return {
+            id: existing.id,
+            order_number: existing.order_number,
+            status: existing.status,
+            total_amount: existing.total_amount,
+            duplicate: true,
+          };
+        }
       }
-      resolved.push({
-        item_id: menuItem.id,
-        quantity,
-        unit_price: Number(menuItem.price),
-        notes: typeof raw.notes === 'string' ? raw.notes.slice(0, 200) : '',
-      });
-    }
 
-    const allowedTypes = new Set(['dine_in', 'pickup', 'delivery']);
-    const orderType = allowedTypes.has(order_type) ? order_type : 'pickup';
-    const clean = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+      // Resolve each line against the restaurant's real, published menu.
+      const resolved: { item_id: string; quantity: number; unit_price: number; notes: string }[] = [];
+      for (const raw of input.items) {
+        const rawQty = Math.floor(Number(raw.quantity));
+        const quantity = Number.isFinite(rawQty) ? Math.max(1, Math.min(99, rawQty)) : 1;
+        const menuItem = get<{ id: string; price: number; is_available: number }>(
+          `SELECT i.id, i.price, i.is_available
+           FROM items i JOIN menus m ON m.id = i.menu_id
+           WHERE i.id = ? AND m.restaurant_id = ? AND COALESCE(m.is_published, 1) = 1`,
+          [raw.item_id, restaurant.id]
+        );
+        if (!menuItem) {
+          throw new ApiError(400, 'One of the dishes is no longer on the menu.');
+        }
+        if (menuItem.is_available === 0) {
+          throw new ApiError(409, 'One of the dishes just sold out. Please refresh the menu.');
+        }
+        resolved.push({
+          item_id: menuItem.id,
+          quantity,
+          unit_price: Number(menuItem.price),
+          notes: typeof raw.notes === 'string' ? raw.notes.trim().slice(0, 200) : '',
+        });
+      }
 
-    const orderId = crypto.randomUUID();
-    const orderNumber = Math.floor(Math.random() * 90000) + 10000;
+      const allowedTypes = new Set(['dine_in', 'pickup', 'delivery']);
+      const orderType =
+        input.order_type && allowedTypes.has(input.order_type) ? input.order_type : 'pickup';
 
-    run(
-      `INSERT INTO orders (id, restaurant_id, order_number, status, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, total_amount)
-       VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, 0)`,
-      [
-        orderId,
-        restaurant_id,
-        orderNumber,
-        orderType,
-        clean(table_number, 20),
-        clean(room_number, 20),
-        clean(customer_name, 80),
-        clean(customer_phone, 40),
-        clean(customer_email, 120),
-        clean(notes, 500),
-      ]
-    );
+      const orderId = crypto.randomUUID();
+      let orderNumber = Math.floor(Math.random() * 90000) + 10000;
+      for (let i = 0; i < 8; i++) {
+        const clash = get<{ id: string }>(
+          'SELECT id FROM orders WHERE restaurant_id = ? AND order_number = ?',
+          [restaurant.id, orderNumber]
+        );
+        if (!clash) break;
+        orderNumber = Math.floor(Math.random() * 90000) + 10000;
+      }
 
-    for (const item of resolved) {
+      const total = Math.round(
+        resolved.reduce((sum, item) => sum + item.quantity * item.unit_price, 0) * 100
+      ) / 100;
+
       run(
-        `INSERT INTO order_items (id, order_id, item_id, quantity, unit_price, notes) VALUES (?, ?, ?, ?, ?, ?)`,
-        [crypto.randomUUID(), orderId, item.item_id, item.quantity, item.unit_price, item.notes]
+        `INSERT INTO orders (id, restaurant_id, order_number, status, order_type, table_number, room_number, customer_name, customer_phone, customer_email, notes, total_amount, client_token)
+         VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          orderId,
+          restaurant.id,
+          orderNumber,
+          orderType,
+          cleanText(input.table_number, 20),
+          cleanText(input.room_number, 20),
+          cleanText(input.customer_name, 80),
+          cleanText(input.customer_phone, 40),
+          cleanText(input.customer_email, 120),
+          cleanText(input.notes, 500),
+          total,
+          clientToken,
+        ]
       );
-    }
 
-    const total = resolved.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
-    run(`UPDATE orders SET total_amount = ? WHERE id = ?`, [total, orderId]);
+      for (const item of resolved) {
+        run(
+          `INSERT INTO order_items (id, order_id, item_id, quantity, unit_price, notes) VALUES (?, ?, ?, ?, ?, ?)`,
+          [crypto.randomUUID(), orderId, item.item_id, item.quantity, item.unit_price, item.notes]
+        );
+      }
 
-    run(
-      `INSERT INTO analytics_events (restaurant_id, type, data) VALUES (?, 'order_created', ?)`,
-      [restaurant_id, JSON.stringify({ order_id: orderId, order_number: orderNumber, total })]
-    );
+      run(
+        `INSERT INTO analytics_events (id, restaurant_id, type, data) VALUES (?, ?, 'order_created', ?)`,
+        [crypto.randomUUID(), restaurant.id, JSON.stringify({ order_id: orderId, order_number: orderNumber, total })]
+      );
 
-    await persistDatabase();
-    return NextResponse.json({
-      id: orderId,
-      order_number: orderNumber,
-      status: 'PENDING',
-      total_amount: total,
+      return {
+        id: orderId,
+        order_number: orderNumber,
+        status: 'PENDING',
+        total_amount: total,
+        duplicate: false,
+      };
     });
+
+    return NextResponse.json(result);
   } catch (error) {
-    console.error('Error creating order:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    // A concurrent duplicate submission can trip the unique idempotency index.
+    // Resolve it to the order that won the race instead of surfacing a 500.
+    if (
+      /UNIQUE constraint failed: orders\.restaurant_id, orders\.client_token/i.test(
+        (error as Error)?.message || ''
+      )
+    ) {
+      const parsed = orderCreateSchema.safeParse(rawBody);
+      if (parsed.success && parsed.data.client_token) {
+        try {
+          const existing = await mutateDatabase(() =>
+            get<{ id: string; order_number: number; status: string; total_amount: number }>(
+              `SELECT id, order_number, status, total_amount FROM orders
+               WHERE restaurant_id = ? AND client_token = ?`,
+              [parsed.data.restaurant_id, parsed.data.client_token]
+            )
+          );
+          if (existing) {
+            return NextResponse.json({ ...existing, duplicate: true });
+          }
+        } catch {
+          // fall through to the standard error response
+        }
+      }
+    }
+    return errorResponse(error, 'Create order error');
   }
 }

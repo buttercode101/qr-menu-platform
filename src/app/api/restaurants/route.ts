@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, persistDatabase, syncDatabase } from '@/lib/db';
+import { get, getAll, run, mutateDatabase, syncDatabase } from '@/lib/db';
 import { verifySessionToken } from '@/lib/auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { restaurantCreateSchema, firstIssue } from '@/lib/validation';
+import { ApiError, errorResponse } from '@/lib/api-error';
 
 type RestaurantRow = {
   id: string;
@@ -12,7 +15,6 @@ type RestaurantRow = {
   state: string | null;
   zip: string | null;
   phone: string | null;
-  user_id: string;
   email: string | null;
   website: string | null;
   logo_url: string | null;
@@ -36,7 +38,7 @@ export async function GET(request: NextRequest) {
     const ownerKey = request.cookies.get('owner_key')?.value;
 
     let restaurants: RestaurantRow[] = [];
-    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, user_id, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
+    const ownerColumns = `id, name, slug, description, address, city, state, zip, phone, email, website, logo_url, hero_image_url, currency, languages, primary_language, google_review_url, accepting_orders, template, created_at, updated_at`;
 
     if (sessionToken) {
       const user = verifySessionToken(sessionToken);
@@ -65,68 +67,93 @@ export async function GET(request: NextRequest) {
 // POST /api/restaurants - create a restaurant (no account required)
 export async function POST(request: NextRequest) {
   await syncDatabase();
+  const limited = await enforceRateLimit(request, 'restaurants:create', 10, 60_000);
+  if (limited) return limited;
+
   try {
-    const body = await request.json();
-    const { name, description, address, city, phone, user_id, currency } = body;
-
-    if (!name || !String(name).trim()) {
-      return NextResponse.json({ error: 'Restaurant name is required' }, { status: 400 });
+    const body = await request.json().catch(() => ({}));
+    const parsed = restaurantCreateSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
     }
+    const { name, description, address, city, phone, currency } = parsed.data;
 
-    const id = crypto.randomUUID();
-    const baseSlug = makeSlug(String(name));
-    let slug = baseSlug;
-    let suffix = 2;
-    while (get('SELECT id FROM restaurants WHERE slug = ?', [slug])) {
-      slug = `${baseSlug}-${suffix}`;
-      suffix++;
-    }
-
-    // Attach to logged-in user if present, otherwise guest owner key
     const sessionToken = request.cookies.get('session_token')?.value;
     const sessionUser = sessionToken ? verifySessionToken(sessionToken) : null;
-    let ownerKey = request.cookies.get('owner_key')?.value || '';
-    if (!ownerKey) {
-      ownerKey = crypto.randomUUID();
-    }
+    const existingOwnerKey = request.cookies.get('owner_key')?.value || '';
 
-    const finalUserId = sessionUser?.id || (typeof user_id === 'string' && user_id.length > 0 ? user_id : '');
+    // Never accept a client-supplied user_id. Ownership comes from the verified
+    // session, or from a fresh guest recovery key.
+    const ownerKey = existingOwnerKey || (sessionUser ? '' : crypto.randomUUID());
+    const currencyCode = /^[A-Z]{3}$/.test(String(currency || '').toUpperCase())
+      ? String(currency).toUpperCase()
+      : 'USD';
 
-    const currencyCode = /^[A-Z]{3}$/.test(String(currency || '').toUpperCase()) ? String(currency).toUpperCase().slice(0, 3) : 'USD';
+    const { id, slug } = await mutateDatabase(() => {
+      const restaurantId = crypto.randomUUID();
+      const baseSlug = makeSlug(name);
+      let candidate = baseSlug;
+      let suffix = 2;
+      while (get('SELECT id FROM restaurants WHERE slug = ?', [candidate])) {
+        candidate = `${baseSlug}-${suffix}`;
+        suffix++;
+      }
 
-    run(
-      `INSERT INTO restaurants (id, name, slug, description, address, city, phone, user_id, owner_key, currency)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, name, slug, description || null, address || null, city || null, phone || null, finalUserId, ownerKey, currencyCode]
-    );
+      run(
+        `INSERT INTO restaurants (id, name, slug, description, address, city, phone, user_id, owner_key, currency)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          restaurantId,
+          name,
+          candidate,
+          description || null,
+          address || null,
+          city || null,
+          phone || null,
+          sessionUser?.id || '',
+          ownerKey || null,
+          currencyCode,
+        ]
+      );
 
-    // Every new restaurant starts with a ready-to-fill menu so the editor works immediately
-    run(
-      `INSERT INTO menus (id, restaurant_id, title, description, is_published) VALUES (?, ?, ?, ?, 1)`,
-      [crypto.randomUUID(), id, 'Main Menu', null]
-    );
+      // Every new restaurant starts with a ready-to-fill published menu.
+      run(
+        `INSERT INTO menus (id, restaurant_id, title, description, is_published) VALUES (?, ?, ?, ?, 1)`,
+        [crypto.randomUUID(), restaurantId, 'Main Menu', null]
+      );
 
-    await persistDatabase();
-    const response = NextResponse.json({ id, name, slug });
-    response.cookies.set('owner_key', ownerKey, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 365 * 24 * 60 * 60,
-      path: '/',
+      return { id: restaurantId, slug: candidate };
     });
+
+    const response = NextResponse.json({ id, name, slug });
+    if (ownerKey) {
+      response.cookies.set('owner_key', ownerKey, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 365 * 24 * 60 * 60,
+        path: '/',
+      });
+    }
     return response;
   } catch (error) {
-    console.error('Error creating restaurant:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    if (error instanceof ApiError) return errorResponse(error, 'Create restaurant error');
+    // A concurrent insert could still collide on the unique slug; retry friendly.
+    const message = (error as Error)?.message || '';
+    if (/UNIQUE constraint failed: restaurants\.slug/i.test(message)) {
+      return NextResponse.json({ error: 'That name was just taken — try a slightly different name.' }, { status: 409 });
+    }
+    return errorResponse(error, 'Create restaurant error');
   }
 }
 
 function makeSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || 'restaurant';
+  return (
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'restaurant'
+  );
 }

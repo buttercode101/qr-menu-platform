@@ -1,11 +1,11 @@
 // API route for recover
 import { NextRequest, NextResponse } from 'next/server';
 import { getAll, syncDatabase } from '@/lib/db';
-import { rateLimited } from '@/lib/rate-limit';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   await syncDatabase();
-  const limited = rateLimited(request, 'auth:recover', 5, 60_000);
+  const limited = await enforceRateLimit(request, 'auth:recover', 5, 60_000);
   if (limited) return limited;
 
   try {

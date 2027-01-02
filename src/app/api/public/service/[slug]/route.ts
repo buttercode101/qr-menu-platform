@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, run, persistDatabase, syncDatabase } from '@/lib/db';
-import { rateLimit } from '@/lib/rate-limit';
+import { get, run, mutateDatabase, syncDatabase } from '@/lib/db';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { serviceRequestSchema } from '@/lib/validation';
+import { ApiError, errorResponse } from '@/lib/api-error';
 
 // POST /api/public/service/[slug] — guest asks for a waiter or the bill from their table.
 export async function POST(
@@ -8,70 +10,70 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   await syncDatabase();
-  const limited = rateLimit(request, 'service', 20, 60_000);
-  if (!limited.ok) {
-    return NextResponse.json(
-      { error: 'Too many requests — please wait a moment and try again.' },
-      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } }
-    );
-  }
+  const limited = await enforceRateLimit(request, 'service', 20, 60_000);
+  if (limited) return limited;
+
   try {
     const { slug } = await params;
-    const body = await request.json().catch(() => ({}));
-    const type = body?.type === 'bill' ? 'bill' : body?.type === 'waiter' ? 'waiter' : null;
-    if (!type) {
+    const body = await request.json().catch(() => null);
+    const parsed = serviceRequestSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid request type' }, { status: 400 });
     }
-
-    const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE slug = ?', [slug]);
-    if (!restaurant) {
-      return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
-    }
-
+    const type = parsed.data.type;
     const tableNumber =
-      typeof body?.table_number === 'string' && body.table_number.trim()
-        ? body.table_number.trim().slice(0, 20)
+      parsed.data.table_number !== undefined &&
+      parsed.data.table_number !== null &&
+      String(parsed.data.table_number).trim()
+        ? String(parsed.data.table_number).trim().slice(0, 20)
         : null;
     const note =
-      typeof body?.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 200) : null;
+      typeof parsed.data.note === 'string' && parsed.data.note.trim()
+        ? parsed.data.note.trim().slice(0, 200)
+        : null;
 
-    // Collapse accidental double-taps: reuse an identical open request from the last 90 seconds.
-    const existing = get<{ id: string; type: string; table_number: string | null; status: string; created_at: string }>(
-      `SELECT id, type, table_number, status, created_at
-       FROM service_requests
-       WHERE restaurant_id = ? AND type = ? AND status = 'OPEN'
-         AND COALESCE(table_number, '') = COALESCE(?, '')
-         AND created_at >= datetime('now', '-90 seconds')
-       ORDER BY created_at DESC LIMIT 1`,
-      [restaurant.id, type, tableNumber]
-    );
-    if (existing) {
-      return NextResponse.json({ request: existing, duplicate: true });
-    }
+    const result = await mutateDatabase(() => {
+      const restaurant = get<{ id: string }>('SELECT id FROM restaurants WHERE slug = ?', [slug]);
+      if (!restaurant) throw new ApiError(404, 'Restaurant not found');
 
-    const id = crypto.randomUUID();
-    run(
-      `INSERT INTO service_requests (id, restaurant_id, type, table_number, note, status)
-       VALUES (?, ?, ?, ?, ?, 'OPEN')`,
-      [id, restaurant.id, type, tableNumber, note]
-    );
-    run(
-      `INSERT INTO analytics_events (restaurant_id, type, data) VALUES (?, 'service_request', ?)`,
-      [restaurant.id, JSON.stringify({ id, type, table_number: tableNumber })]
-    );
-    await persistDatabase();
+      // Collapse accidental double-taps: reuse an identical open request from the last 90 seconds.
+      const existing = get<{ id: string; type: string; table_number: string | null; status: string; created_at: string }>(
+        `SELECT id, type, table_number, status, created_at
+         FROM service_requests
+         WHERE restaurant_id = ? AND type = ? AND status = 'OPEN'
+           AND COALESCE(table_number, '') = COALESCE(?, '')
+           AND created_at >= datetime('now', '-90 seconds')
+         ORDER BY created_at DESC LIMIT 1`,
+        [restaurant.id, type, tableNumber]
+      );
+      if (existing) {
+        return { request: existing, duplicate: true };
+      }
 
-    return NextResponse.json({
-      request: {
-        id,
-        type,
-        table_number: tableNumber,
-        status: 'OPEN',
-        created_at: new Date().toISOString(),
-      },
+      const id = crypto.randomUUID();
+      run(
+        `INSERT INTO service_requests (id, restaurant_id, type, table_number, note, status)
+         VALUES (?, ?, ?, ?, ?, 'OPEN')`,
+        [id, restaurant.id, type, tableNumber, note]
+      );
+      run(
+        `INSERT INTO analytics_events (id, restaurant_id, type, data) VALUES (?, ?, 'service_request', ?)`,
+        [crypto.randomUUID(), restaurant.id, JSON.stringify({ id, type, table_number: tableNumber })]
+      );
+
+      return {
+        request: {
+          id,
+          type,
+          table_number: tableNumber,
+          status: 'OPEN',
+          created_at: new Date().toISOString(),
+        },
+      };
     });
+
+    return NextResponse.json(result);
   } catch (error) {
-    console.error('Error creating service request:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return errorResponse(error, 'Create service request error');
   }
 }

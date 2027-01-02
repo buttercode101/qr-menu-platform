@@ -1,22 +1,29 @@
 // API route for logout
 import { NextRequest, NextResponse } from 'next/server';
 import { destroySession } from '@/lib/auth';
-import { persistDatabase, syncDatabase } from '@/lib/db';
+import { mutateDatabase, syncDatabase } from '@/lib/db';
+import { errorResponse } from '@/lib/api-error';
 
 export async function POST(request: NextRequest) {
   await syncDatabase();
   let bodyToken: string | undefined;
   try {
     const body = await request.json();
-    bodyToken = body?.session_token;
+    bodyToken = typeof body?.session_token === 'string' ? body.session_token : undefined;
   } catch {
     // No body sent — use cookie
   }
 
-  const token = bodyToken || request.cookies.get('session_token')?.value;
+  const cookieToken = request.cookies.get('session_token')?.value;
+  const token = cookieToken || bodyToken;
   if (token) {
-    destroySession(token);
-    await persistDatabase();
+    try {
+      await mutateDatabase(() => {
+        destroySession(token);
+      });
+    } catch (error) {
+      return errorResponse(error, 'Logout error');
+    }
   }
 
   const response = NextResponse.json({ success: true });

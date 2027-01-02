@@ -4,7 +4,8 @@ import { join } from 'path';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
 import { syncDatabase } from '@/lib/db';
 import { canManageRestaurant, getRestaurantBySlug } from '@/lib/ownership';
-import { rateLimit } from '@/lib/rate-limit';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { validateImage, ImageValidationError } from '@/lib/image-validation';
 
 export const runtime = 'nodejs';
 
@@ -19,20 +20,6 @@ function blobAuth(): { token: string } | { storeId: string } {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (token) return { token };
   return { storeId: process.env.BLOB_STORE_ID || '' };
-}
-
-// Check the real file signature so a renamed script/HTML can never be stored as an image.
-function sniffImage(bytes: Uint8Array): string | null {
-  if (bytes.length < 12) return null;
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
-  if (
-    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
-    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
-  ) {
-    return 'image/webp';
-  }
-  return null;
 }
 
 function contentTypeFor(file: string): string {
@@ -56,6 +43,7 @@ export async function GET(request: NextRequest) {
       'Content-Type': contentTypeFor(file),
       'Cache-Control': 'public, max-age=31536000, immutable, s-maxage=31536000',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     };
 
     if (isBlob) {
@@ -86,13 +74,8 @@ export async function GET(request: NextRequest) {
 // POST /api/uploads — owner uploads a dish/cover image. Returns a durable public URL.
 export async function POST(request: NextRequest) {
   await syncDatabase();
-  const limited = rateLimit(request, 'uploads', 30, 60_000);
-  if (!limited.ok) {
-    return NextResponse.json(
-      { error: 'Too many uploads — please wait a moment and try again.' },
-      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } }
-    );
-  }
+  const limited = await enforceRateLimit(request, 'uploads', 30, 60_000);
+  if (limited) return limited;
 
   // Reject anonymous uploads before parsing the multipart body.
   if (!request.cookies.get('owner_key')?.value && !request.cookies.get('session_token')?.value) {
@@ -104,7 +87,9 @@ export async function POST(request: NextRequest) {
     if (!form) return NextResponse.json({ error: 'Upload an image file.' }, { status: 400 });
 
     const slug = String(form.get('slug') || '').trim();
-    if (!slug) return NextResponse.json({ error: 'Missing restaurant.' }, { status: 400 });
+    if (!slug || !/^[a-z0-9-]{1,60}$/.test(slug)) {
+      return NextResponse.json({ error: 'Missing restaurant.' }, { status: 400 });
+    }
     if (!canManageRestaurant(request, getRestaurantBySlug(slug))) {
       return NextResponse.json({ error: 'You do not have access to this restaurant.' }, { status: 403 });
     }
@@ -119,14 +104,16 @@ export async function POST(request: NextRequest) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const sniffed = sniffImage(buffer);
-    if (!sniffed) {
-      return NextResponse.json(
-        { error: 'Only JPG, PNG or WebP images are supported.' },
-        { status: 400 }
-      );
+    let validated;
+    try {
+      validated = validateImage(buffer);
+    } catch (err) {
+      if (err instanceof ImageValidationError) {
+        return NextResponse.json({ error: err.message }, { status: 400 });
+      }
+      throw err;
     }
-    const ext = sniffed === 'image/png' ? 'png' : sniffed === 'image/webp' ? 'webp' : 'jpg';
+    const ext = validated.mime === 'image/png' ? 'png' : validated.mime === 'image/webp' ? 'webp' : 'jpg';
     const filename = `${crypto.randomUUID()}.${ext}`;
 
     if (blobStoreEnabled()) {
@@ -136,11 +123,15 @@ export async function POST(request: NextRequest) {
       await blobPut(pathname, buffer, {
         access: 'private',
         addRandomSuffix: false,
-        contentType: sniffed,
+        contentType: validated.mime,
         cacheControlMaxAge: 31536000,
         ...blobAuth(),
       });
-      return NextResponse.json({ url: `/api/uploads?file=${encodeURIComponent(pathname)}` });
+      return NextResponse.json({
+        url: `/api/uploads?file=${encodeURIComponent(pathname)}`,
+        width: validated.width,
+        height: validated.height,
+      });
     }
 
     // Local development fallback: save into /public/uploads so GET can serve it.
@@ -153,7 +144,11 @@ export async function POST(request: NextRequest) {
     const dir = join(process.cwd(), 'public', 'uploads', slug);
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, filename), buffer);
-    return NextResponse.json({ url: `/api/uploads?file=${encodeURIComponent(`${slug}/${filename}`)}` });
+    return NextResponse.json({
+      url: `/api/uploads?file=${encodeURIComponent(`${slug}/${filename}`)}`,
+      width: validated.width,
+      height: validated.height,
+    });
   } catch (error) {
     console.error('Upload failed:', error);
     return NextResponse.json(

@@ -57,25 +57,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return false;
 }
 
-// Re-hash a legacy password with scrypt. Safe to call on every successful legacy login.
-export async function rehashPassword(userId: string, password: string): Promise<void> {
-  try {
-    const hash = hashPassword(password);
-    run('UPDATE users SET password_hash = ?, updated_at = datetime(\'now\') WHERE id = ?', [
-      hash,
-      userId,
-    ]);
-  } catch {
-    // Non-fatal — the login still succeeded; skip rehash silently.
-  }
-}
-
-// Create a session token
+// Create a session token. Also prunes expired sessions so the table stays small.
+// Call inside mutateDatabase() when part of a larger transactional auth flow.
 export function createSessionToken(userId: string): string {
   const token = randomBytes(32).toString('hex');
   const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
-  // Store session in DB
+  run('DELETE FROM sessions WHERE expires_at <= ?', [new Date().toISOString()]);
   run(
     `INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`,
     [token, userId, expires.toISOString()]
@@ -84,7 +72,8 @@ export function createSessionToken(userId: string): string {
   return token;
 }
 
-// Verify a session token
+// Verify a session token (read-only: expired sessions are ignored and pruned
+// on the next login/logout mutation).
 export function verifySessionToken(token: string): SessionUser | null {
   const session = get<{ token: string; user_id: string; expires_at: string }>(
     'SELECT * FROM sessions WHERE token = ?',
@@ -93,8 +82,6 @@ export function verifySessionToken(token: string): SessionUser | null {
 
   if (!session) return null;
   if (new Date(session.expires_at) < new Date()) {
-    // Session expired, delete it
-    run('DELETE FROM sessions WHERE token = ?', [token]);
     return null;
   }
 
@@ -116,6 +103,11 @@ export function verifySessionToken(token: string): SessionUser | null {
 // Destroy a session
 export function destroySession(token: string): void {
   run('DELETE FROM sessions WHERE token = ?', [token]);
+}
+
+// Revoke every session for a user ("sign out everywhere").
+export function revokeAllSessions(userId: string): void {
+  run('DELETE FROM sessions WHERE user_id = ?', [userId]);
 }
 
 // Get current user from request cookies

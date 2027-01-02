@@ -85,9 +85,9 @@ export async function extractTextFromPdf(
           const gap = run.x - prevEnd;
           const avgChar = run.width / Math.max(1, run.str.length);
           if (gap > Math.max(18, avgChar * 3.2)) {
-            // Wide gap usually means two columns (dish name … price). Use a separator
-            // our parser understands.
-            text += '   ';
+            // Wide gap usually means two columns (dish name … price). Use a tab
+            // separator our menu parser understands, and preserve it below.
+            text += '\t';
           } else if (!/\s$/.test(text) && !/^\s/.test(piece)) {
             text += ' ';
           }
@@ -95,7 +95,12 @@ export async function extractTextFromPdf(
         text += piece;
         prevEnd = run.x + run.width;
       }
-      const cleaned = text.replace(/\s+/g, ' ').trim();
+      // Collapse runs of spaces while preserving intentional tab column gaps.
+      const cleaned = text
+        .replace(/\u00a0/g, ' ')
+        .replace(/[ \t]*\t[ \t]*/g, '\t')
+        .replace(/ {2,}/g, ' ')
+        .trim();
       if (cleaned) pageLines.push(cleaned);
     }
 

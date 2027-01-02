@@ -1,63 +1,46 @@
 // API route for signup
 import { NextRequest, NextResponse } from 'next/server';
-import { initDatabase, run, createUser, getUserByEmail, persistDatabase, syncDatabase } from '@/lib/db';
-import { hashPassword } from '@/lib/auth';
-import { rateLimited } from '@/lib/rate-limit';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-initDatabase();
+import { run, getUserByEmail, mutateDatabase, syncDatabase } from '@/lib/db';
+import { hashPassword, createSessionToken } from '@/lib/auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { signupSchema, firstIssue } from '@/lib/validation';
+import { ApiError, errorResponse } from '@/lib/api-error';
 
 export async function POST(request: NextRequest) {
   await syncDatabase();
 
-  const limited = rateLimited(request, 'auth:signup', 5, 60_000);
+  const limited = await enforceRateLimit(request, 'auth:signup', 5, 60_000);
   if (limited) return limited;
 
   try {
-    const { email, password, name } = await request.json().catch(() => ({}));
-    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const cleanName = typeof name === 'string' && name.trim() ? name.trim() : '';
+    const body = await request.json().catch(() => ({}));
+    const parsed = signupSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
+    }
+    const { email: cleanEmail, password, name: cleanName } = parsed.data;
 
-    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
-      return NextResponse.json({ error: 'Enter a valid email address' }, { status: 400 });
-    }
-    if (typeof password !== 'string' || password.length < 6) {
-      return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 });
-    }
-    if (cleanName && cleanName.length < 2) {
-      return NextResponse.json({ error: 'Name must be at least 2 characters' }, { status: 400 });
-    }
-
-    // Check if user already exists
-    const existing = getUserByEmail(cleanEmail);
-    if (existing) {
-      return NextResponse.json({ error: 'User already exists' }, { status: 409 });
-    }
-
-    // Create user
     const hashed = hashPassword(password);
-    createUser({
-      email: cleanEmail,
-      name: cleanName,
-      password_hash: hashed,
+    const ownerKey = request.cookies.get('owner_key')?.value;
+    const userId = crypto.randomUUID();
+
+    const token = await mutateDatabase(() => {
+      if (getUserByEmail(cleanEmail)) {
+        throw new ApiError(409, 'User already exists');
+      }
+      run(
+        `INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)`,
+        [userId, cleanEmail, cleanName, hashed]
+      );
+
+      // Claim any guest restaurants created in this browser.
+      if (ownerKey && ownerKey.length >= 16) {
+        run('UPDATE restaurants SET user_id = ? WHERE owner_key = ?', [userId, ownerKey]);
+      }
+
+      return createSessionToken(userId);
     });
 
-    // Get the inserted user ID (UUID generated inside createUser)
-    const created = getUserByEmail(cleanEmail);
-    const userId = created?.id || '';
-
-    // Claim any guest restaurants created in this browser
-    const ownerKey = request.cookies.get('owner_key')?.value;
-    if (ownerKey && userId) {
-      run('UPDATE restaurants SET user_id = ? WHERE owner_key = ?', [userId, ownerKey]);
-    }
-
-    // Create session
-    const { createSessionToken } = await import('@/lib/auth');
-    const token = createSessionToken(userId);
-
-    // Set cookie
     const response = NextResponse.json({
       id: userId,
       email: cleanEmail,
@@ -70,11 +53,8 @@ export async function POST(request: NextRequest) {
       maxAge: 7 * 24 * 60 * 60,
       path: '/',
     });
-
-    await persistDatabase();
     return response;
   } catch (error) {
-    console.error('Signup error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return errorResponse(error, 'Signup error');
   }
 }

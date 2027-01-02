@@ -19,11 +19,12 @@ export interface ParsedMenu {
   itemCount: number;
 }
 
-const CURRENCY = '(?:\\$|€|£|₹|¥|₺|₦|₨|৳|R\\$|A\\$|CA\\$|S\\$|AED|SAR|QAR|USD|EUR|GBP|INR|PKR|BDT|JPY|CNY|TRY|NGN|ZAR)';
+const CURRENCY = '(?:US\\$|CA\\$|AU\\$|NZ\\$|R\\$|A\\$|S\\$|Rs\\.?|Rp|RM|kr|zł|\\$|€|£|₹|¥|₺|₦|₨|৳|฿|₩|₫|AED|SAR|QAR|USD|EUR|GBP|INR|PKR|BDT|JPY|CNY|TRY|NGN|ZAR)';
+const NUMBER = '(?:\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d{1,5}(?:[.,]\\d{1,2})?)';
 const PRICE_AT_END = new RegExp(
-  `^(.*?)(?:\\s*(?:\\.{2,}|-{2,}|_{2,}|\\|+|\\t+|\\s{2,}|\\s[-–—]\\s)\\s*|\\s+)(${CURRENCY}?\\s*\\d{1,4}(?:[.,]\\d{1,2})?\\s*${CURRENCY}?)\\.?\\s*$`
+  `^(.*?)(?:\\s*(?:\\.{2,}|-{2,}|_{2,}|\\|+|\\t+|\\s{2,}|\\s[-–—]\\s)\\s*|\\s+)(${CURRENCY}?\\s*${NUMBER}\\s*${CURRENCY}?)\\.?\\s*$`
 );
-const PRICE_ONLY = new RegExp(`^(${CURRENCY}?\\s*\\d{1,4}(?:[.,]\\d{1,2})?\\s*${CURRENCY}?)$`);
+const PRICE_ONLY = new RegExp(`^(${CURRENCY}?\\s*${NUMBER}\\s*${CURRENCY}?)$`);
 
 const DIETARY_MAP: Record<string, string> = {
   v: 'vegetarian',
@@ -42,7 +43,29 @@ const DIETARY_MAP: Record<string, string> = {
 };
 
 function cleanPrice(raw: string): number | null {
-  const numeric = raw.replace(new RegExp(CURRENCY, 'g'), '').replace(/\s/g, '').replace(',', '.');
+  let numeric = raw
+    .replace(new RegExp(CURRENCY, 'gi'), '')
+    .replace(/[A-Za-z]+\.?/g, '')
+    .replace(/\s/g, '')
+    .replace(/[^\d.,-]/g, '');
+  if (!numeric) return null;
+
+  if (numeric.includes(',') && numeric.includes('.')) {
+    // Whichever separator comes last is the decimal separator.
+    if (numeric.lastIndexOf(',') > numeric.lastIndexOf('.')) {
+      numeric = numeric.replace(/\./g, '').replace(',', '.');
+    } else {
+      numeric = numeric.replace(/,/g, '');
+    }
+  } else if (numeric.includes(',')) {
+    const parts = numeric.split(',');
+    if (parts.length > 2) numeric = parts.join('');
+    else if (parts[1]?.length === 3 && parts[0].length <= 3) numeric = parts.join(''); // 1,250 = thousands
+    else numeric = numeric.replace(',', '.'); // 12,50 = decimal
+  } else if ((numeric.match(/\./g) || []).length > 1) {
+    numeric = numeric.replace(/\./g, ''); // 1.250.000 = thousands
+  }
+
   const value = Number(numeric);
   if (!Number.isFinite(value) || value < 0 || value > 100000) return null;
   return Math.round(value * 100) / 100;
@@ -95,12 +118,18 @@ function parseDishLine(line: string): ParsedItem | null {
   const rawPrice = match[2].trim();
   if (!rawName) return null;
 
-  // Avoid treating e.g. "Table 12" or "2 persons" as a dish: require either a
-  // currency symbol, a decimal price, or at least two words in the name.
-  const hasCurrency = new RegExp(CURRENCY).test(rawPrice);
-  const hasDecimal = /[.,]\d{1,2}/.test(rawPrice);
+  // Avoid treating e.g. "Table 12", "2 persons" or a description ending in a
+  // number as a dish: require either a currency symbol, a decimal price, or a
+  // short non-sentence name with a small integer price.
+  const hasCurrency = new RegExp(CURRENCY, 'i').test(rawPrice);
+  const strippedPrice = rawPrice.replace(new RegExp(CURRENCY, 'gi'), '').trim();
+  const hasDecimal = /\d[.,]\d{1,2}$/.test(strippedPrice);
   const words = rawName.split(/\s+/).filter(Boolean);
-  if (!hasCurrency && !hasDecimal && words.length < 2) return null;
+  if (!hasCurrency && !hasDecimal) {
+    if (words.length < 2 || words.length > 8 || rawName.length > 60) return null;
+    if (/[.!?]$/.test(rawName)) return null;
+    if (Number(strippedPrice.replace(/[^\d]/g, '')) > 999) return null;
+  }
 
   const price = cleanPrice(rawPrice);
   if (price === null) return null;

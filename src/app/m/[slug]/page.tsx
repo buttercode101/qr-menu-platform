@@ -214,6 +214,8 @@ export default function MenuPage() {
   const [lang, setLang] = useState<LangCode>('en');
   const [langOpen, setLangOpen] = useState(false);
   const langRef = useRef<HTMLDivElement>(null);
+  // Stable token per checkout attempt so network retries cannot create duplicate orders.
+  const orderTokenRef = useRef<string | null>(null);
 
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -736,6 +738,12 @@ export default function MenuPage() {
   async function handlePlaceOrder() {
     if (detailedCart.length === 0 || placing || !restaurant) return;
     setPlacing(true);
+    if (!orderTokenRef.current) {
+      orderTokenRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    }
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
@@ -748,6 +756,7 @@ export default function MenuPage() {
           room_number: isRoomService ? roomNumber.trim() || undefined : undefined,
           customer_name: customerName.trim() || undefined,
           notes: orderNote.trim() || undefined,
+          client_token: orderTokenRef.current,
           items: detailedCart.map(line => ({
             item_id: line.item_id,
             quantity: line.quantity,
@@ -764,6 +773,7 @@ export default function MenuPage() {
           status: data.status || 'PENDING',
           ts: Date.now(),
         };
+        orderTokenRef.current = null;
         setSavedOrder(saved);
         try {
           localStorage.setItem(`qr_order_${slug}`, JSON.stringify(saved));

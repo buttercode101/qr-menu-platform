@@ -104,10 +104,14 @@ export default function SignupPage() {
             value={password}
             onChange={e => setPassword(e.target.value)}
             className="input-field !py-3.5"
-            placeholder="At least 6 characters"
-            minLength={6}
+            placeholder="At least 8 characters"
+            minLength={8}
+            aria-describedby="password-hint"
             disabled={loading}
           />
+          <p id="password-hint" className="mt-1.5 text-[11.5px] text-ink/60">
+            At least 8 characters, including a letter and a number.
+          </p>
         </div>
 
         <button type="submit" disabled={loading} className="btn-primary w-full !py-4 !text-[15px] disabled:opacity-50">

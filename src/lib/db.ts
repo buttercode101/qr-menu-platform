@@ -1,12 +1,23 @@
 import Database from 'better-sqlite3';
 import { join } from 'path';
-import { existsSync, readFileSync, writeFileSync, renameSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, rmSync } from 'fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
 
 const IS_VERCEL = !!process.env.VERCEL;
 const IS_BUILD = process.env.NEXT_PHASE === 'phase-production-build';
 const DB_PATH = process.env.DB_PATH || (IS_VERCEL ? '/tmp/qr-menu.db' : join(process.cwd(), 'dev.db'));
 const BLOB_PATHNAME = 'qr-menu/dev.db';
+
+/** Thrown when a committed mutation could not be written to durable storage. */
+export class DatabasePersistenceError extends Error {
+  cause?: unknown;
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = 'DatabasePersistenceError';
+    this.cause = cause;
+  }
+}
 
 function blobStoreEnabled(): boolean {
   if (IS_BUILD) return false;
@@ -21,96 +32,234 @@ function blobAuth(): { token: string } | { storeId: string } {
   return { storeId: process.env.BLOB_STORE_ID || '' };
 }
 
+let initialized = false;
+
 function replaceLocalDb(buffer: Buffer) {
   const tmp = `${DB_PATH}.sync-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, buffer);
   renameSync(tmp, DB_PATH);
+  // The snapshot may predate new schema migrations; re-run initDb before use.
+  initialized = false;
 }
 
-// Pull the latest DB snapshot from Vercel Blob. Safe to call at the start of every API request:
-// if the snapshot matches the local file nothing is written, otherwise the local file is replaced.
-let syncInFlight: Promise<void> | null = null;
-let lastSyncedEtag: string | null = null;
+function resetLocalDb() {
+  try {
+    rmSync(DB_PATH, { force: true });
+  } catch {
+    // best effort
+  }
+  initialized = false;
+}
 
-export async function syncDatabase(): Promise<void> {
+// ── Serialized / transactional persistence ───────────────────────────────────
+// Every mutation runs inside a single SQLite transaction. When Blob storage is
+// enabled, the snapshot write is guarded by the ETag we read (ifMatch). If
+// another instance wrote in the meantime, we re-sync, re-run the mutation on
+// the latest snapshot, and retry — so concurrent writes are merged instead of
+// silently overwriting each other. Persistence failures are thrown to callers.
+
+let currentEtag: string | null = null;
+let opChain: Promise<void> = Promise.resolve();
+
+function withExclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = opChain.then(fn, fn);
+  opChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+async function syncFromBlob(force: boolean): Promise<void> {
   if (!blobStoreEnabled()) return;
-  if (syncInFlight) {
-    await syncInFlight;
+  let res;
+  try {
+    res = await blobGet(BLOB_PATHNAME, {
+      access: 'private',
+      useCache: false,
+      ...(!force && currentEtag && existsSync(DB_PATH) ? { ifNoneMatch: currentEtag } : {}),
+      ...blobAuth(),
+    });
+  } catch (err) {
+    const message = (err as Error)?.message || String(err);
+    if (/not found|404/i.test(message)) {
+      currentEtag = null;
+      return;
+    }
+    throw err;
+  }
+  if (!res) {
+    currentEtag = null;
     return;
   }
-  syncInFlight = (async () => {
-    try {
-      const res = await blobGet(BLOB_PATHNAME, {
-        access: 'private',
-        useCache: false,
-        ...(lastSyncedEtag && existsSync(DB_PATH) ? { ifNoneMatch: lastSyncedEtag } : {}),
-        ...blobAuth(),
-      });
-      if (!res) return;
-      if (res.statusCode === 304 || !res.stream) return;
-      if (res.blob?.etag) lastSyncedEtag = res.blob.etag;
-      const reader = res.stream.getReader();
-      const chunks: Uint8Array[] = [];
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(Buffer.from(value));
-      }
-      if (chunks.length === 0) return;
-      const buffer = Buffer.concat(chunks);
-      if (buffer.length === 0) return;
+  if (res.blob?.etag) currentEtag = res.blob.etag;
+  if (res.statusCode === 304 || !res.stream) return;
 
-      let isSame = false;
-      try {
-        isSame = existsSync(DB_PATH) && readFileSync(DB_PATH).equals(buffer);
-      } catch {
-        isSame = false;
-      }
-      if (!isSame) replaceLocalDb(buffer);
-    } catch (err) {
-      // No snapshot yet (first run) or auth/network hiccup — continue with the local DB.
-      const message = (err as Error)?.message || String(err);
-      if (!/not found|404/i.test(message)) {
-        console.error('syncDatabase failed:', message);
-      }
-    }
-  })();
+  const reader = res.stream.getReader();
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) chunks.push(Buffer.from(value));
+  }
+  if (chunks.length === 0) return;
+  const buffer = Buffer.concat(chunks);
+  if (buffer.length === 0) return;
+
+  let isSame = false;
   try {
-    await syncInFlight;
+    isSame = existsSync(DB_PATH) && readFileSync(DB_PATH).equals(buffer);
+  } catch {
+    isSame = false;
+  }
+  if (!isSame) replaceLocalDb(buffer);
+}
+
+let initialSyncPromise: Promise<void> | null = null;
+
+function ensureInitialSync(): Promise<void> {
+  if (!blobStoreEnabled()) return Promise.resolve();
+  if (!initialSyncPromise) {
+    initialSyncPromise = withExclusive(async () => {
+      try {
+        await syncFromBlob(false);
+      } catch (err) {
+        console.error('Initial database sync failed:', (err as Error)?.message || err);
+      }
+    });
+  }
+  return initialSyncPromise;
+}
+
+/**
+ * Pull the latest DB snapshot from Vercel Blob. Safe to call at the start of
+ * every API request. Serialized with mutations so it never replaces the local
+ * file while a mutation is in flight.
+ */
+export async function syncDatabase(): Promise<void> {
+  if (!blobStoreEnabled()) return;
+  await ensureInitialSync();
+  await withExclusive(async () => {
+    try {
+      await syncFromBlob(false);
+    } catch (err) {
+      // Reads may fall back to the local copy on a transient network error;
+      // writes always require a fresh snapshot (see mutateDatabase).
+      console.error('syncDatabase failed:', (err as Error)?.message || err);
+    }
+  });
+}
+
+function isPreconditionFailure(err: unknown): boolean {
+  const e = err as { name?: string; message?: string; status?: number; statusCode?: number };
+  const text = `${e?.name || ''} ${e?.message || ''}`.toLowerCase();
+  const status = e?.status ?? e?.statusCode;
+  return (
+    status === 409 ||
+    status === 412 ||
+    text.includes('precondition') ||
+    text.includes('if-match') ||
+    text.includes('if_match') ||
+    text.includes('already exists') ||
+    text.includes('conflict')
+  );
+}
+
+const txStorage = new AsyncLocalStorage<Database.Database>();
+
+function runTransaction<T>(fn: () => T): T {
+  ensureInit();
+  const db = new Database(DB_PATH);
+  db.pragma('busy_timeout = 5000');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const result = txStorage.run(db, fn);
+    if (result && typeof (result as { then?: unknown }).then === 'function') {
+      throw new Error('mutateDatabase callback must be synchronous');
+    }
+    db.exec('COMMIT');
+    return result as T;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // transaction already closed
+    }
+    throw err;
   } finally {
-    syncInFlight = null;
+    db.close();
   }
 }
 
-// Hydrate on cold start as early as possible (serverless only)
-await syncDatabase();
-
-let persistChain: Promise<void> = Promise.resolve();
-
-export async function persistDatabase(): Promise<void> {
-  if (!blobStoreEnabled()) return;
-  persistChain = persistChain.then(async () => {
-    try {
-      if (!existsSync(DB_PATH)) return;
-      const data = readFileSync(DB_PATH);
-      await blobPut(BLOB_PATHNAME, data, {
-        access: 'private',
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        contentType: 'application/octet-stream',
-        cacheControlMaxAge: 60,
-        ...blobAuth(),
-      });
-      lastSyncedEtag = null;
-    } catch (err) {
-      console.error('Failed to persist database snapshot:', (err as Error)?.message || err);
+/**
+ * Run a synchronous database mutation atomically and durably.
+ *
+ * - `fn` runs inside a SQLite transaction using the normal `get`/`getAll`/`run`
+ *   helpers (they automatically bind to the transaction connection).
+ * - With Blob storage enabled, the write is conditional on the ETag of the
+ *   snapshot read beforehand. On a concurrent-write conflict the mutation is
+ *   re-run on the latest snapshot (bounded retries).
+ * - A persistence failure throws `DatabasePersistenceError` and reverts the
+ *   local snapshot so callers never report success for unpersisted data.
+ *
+ * `fn` must be synchronous and free of external side effects (it may run more
+ * than once if a concurrent write must be retried).
+ */
+export async function mutateDatabase<T>(fn: () => T): Promise<T> {
+  if (txStorage.getStore()) {
+    throw new Error('mutateDatabase cannot be nested');
+  }
+  if (blobStoreEnabled()) await ensureInitialSync();
+  return withExclusive(async () => {
+    if (!blobStoreEnabled()) {
+      return runTransaction(fn);
     }
+
+    const maxAttempts = 6;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      await syncFromBlob(true);
+      const expectedEtag = currentEtag;
+      const result = runTransaction(fn);
+
+      const data = readFileSync(DB_PATH);
+      try {
+        const putResult = await blobPut(BLOB_PATHNAME, data, {
+          access: 'private',
+          addRandomSuffix: false,
+          allowOverwrite: expectedEtag !== null,
+          ...(expectedEtag !== null ? { ifMatch: expectedEtag } : {}),
+          contentType: 'application/octet-stream',
+          cacheControlMaxAge: 60,
+          ...blobAuth(),
+        });
+        currentEtag = putResult.etag || null;
+        return result;
+      } catch (err) {
+        lastError = err;
+        resetLocalDb();
+        currentEtag = null;
+        if (isPreconditionFailure(err) && attempt < maxAttempts - 1) {
+          continue;
+        }
+        console.error('Failed to persist database snapshot:', (err as Error)?.message || err);
+        throw new DatabasePersistenceError('Could not save changes right now. Please try again.', err);
+      }
+    }
+    throw new DatabasePersistenceError('Could not save changes after multiple attempts. Please try again.', lastError);
   });
-  return persistChain;
 }
 
-function getDb() {
-  return new Database(DB_PATH);
+function withDb<T>(fn: (db: Database.Database) => T): T {
+  const ambient = txStorage.getStore();
+  if (ambient) return fn(ambient);
+  ensureInit();
+  const db = new Database(DB_PATH);
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
 }
 
 function initDb(db: Database.Database) {
@@ -326,28 +475,51 @@ function initDb(db: Database.Database) {
   } catch {
     // column already exists
   }
+  try {
+    db.exec(`ALTER TABLE orders ADD COLUMN client_token TEXT`);
+  } catch {
+    // column already exists
+  }
+
+  // Persisted rate-limit buckets (shared across serverless instances via the DB snapshot)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rate_limit_hits (
+      scope TEXT NOT NULL,
+      bucket_key TEXT NOT NULL,
+      hits INTEGER NOT NULL DEFAULT 0,
+      reset_at INTEGER NOT NULL,
+      PRIMARY KEY (scope, bucket_key)
+    )
+  `);
 
   // Indexes for the queries that run on every request
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_orders_restaurant_created ON orders (restaurant_id, created_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_token ON orders (restaurant_id, client_token) WHERE client_token IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
     CREATE INDEX IF NOT EXISTS idx_items_menu ON items (menu_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_categories_menu ON categories (menu_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_qr_restaurant ON qr_codes (restaurant_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_analytics_restaurant ON analytics_events (restaurant_id, type, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_service_requests_restaurant ON service_requests (restaurant_id, status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
+    CREATE INDEX IF NOT EXISTS idx_restaurants_owner_key ON restaurants (owner_key);
+    CREATE INDEX IF NOT EXISTS idx_restaurants_user ON restaurants (user_id);
+    CREATE INDEX IF NOT EXISTS idx_menus_restaurant ON menus (restaurant_id, is_published);
   `);
 }
 
 // Initialize database on first use
-let initialized = false;
 function ensureInit() {
   if (!initialized) {
-    const db = getDb();
-    initDb(db);
-    db.close();
+    const db = new Database(DB_PATH);
+    try {
+      initDb(db);
+    } finally {
+      db.close();
+    }
     initialized = true;
-    console.log('Database initialized successfully');
   }
 }
 
@@ -358,35 +530,18 @@ export function initDatabase() {
 
 type QueryParams = unknown[];
 
-// Helper functions
+// Helper functions. Inside mutateDatabase() these bind to the transaction
+// connection; otherwise each call opens and closes a short-lived connection.
 export function run(query: string, params: QueryParams = []): Database.RunResult {
-  ensureInit();
-  const db = getDb();
-  try {
-    return db.prepare(query).run(...params);
-  } finally {
-    db.close();
-  }
+  return withDb(db => db.prepare(query).run(...params));
 }
 
 export function get<T>(query: string, params: QueryParams = []): T | undefined {
-  ensureInit();
-  const db = getDb();
-  try {
-    return db.prepare(query).get(...params) as T | undefined;
-  } finally {
-    db.close();
-  }
+  return withDb(db => db.prepare(query).get(...params) as T | undefined);
 }
 
 export function getAll<T>(query: string, params: QueryParams = []): T[] {
-  ensureInit();
-  const db = getDb();
-  try {
-    return db.prepare(query).all(...params) as T[];
-  } finally {
-    db.close();
-  }
+  return withDb(db => db.prepare(query).all(...params) as T[]);
 }
 
 // Helper to get a user by email

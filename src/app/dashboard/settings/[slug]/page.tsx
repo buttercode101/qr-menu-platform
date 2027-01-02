@@ -22,6 +22,7 @@ import {
   VolumeX,
   Palette,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 
 interface SettingsForm {
@@ -92,6 +93,7 @@ export default function SettingsPage() {
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [rotatingKey, setRotatingKey] = useState(false);
   const [origin] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     return window.location.origin;
@@ -228,6 +230,33 @@ export default function SettingsPage() {
       setTimeout(() => setCopied(false), 2200);
     } catch {
       showError('Could not copy automatically — select and copy the link.');
+    }
+  }
+
+  async function rotateRecoveryLink() {
+    if (rotatingKey) return;
+    if (
+      !confirm(
+        'Replace your recovery link? The old link stops working immediately, and anyone using it will lose access.'
+      )
+    ) {
+      return;
+    }
+    setRotatingKey(true);
+    try {
+      const res = await fetch(`/api/restaurants/${slug}/access`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showError(data.error || 'Could not rotate the recovery link.');
+        return;
+      }
+      setRecoveryKey(data.recovery_key || null);
+      setCopied(false);
+      showSuccess('Recovery link replaced. Save the new link now.');
+    } catch {
+      showError('Network error — recovery link not changed.');
+    } finally {
+      setRotatingKey(false);
     }
   }
 
@@ -829,9 +858,20 @@ export default function SettingsPage() {
                         </a>
                       </div>
                     </div>
-                    <p className="mt-2.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/60">
-                      Keep it private — anyone with this link can edit your menus.
-                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <button
+                        type="button"
+                        onClick={rotateRecoveryLink}
+                        disabled={rotatingKey}
+                        className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-white/70 underline decoration-white/20 underline-offset-2 transition hover:text-lime disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${rotatingKey ? 'animate-spin' : ''}`} />
+                        {rotatingKey ? 'Replacing link…' : 'Replace recovery link'}
+                      </button>
+                      <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/60">
+                        Keep it private
+                      </span>
+                    </div>
                   </>
                 ) : (
                   <p className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-[12.5px] leading-relaxed text-white/60">

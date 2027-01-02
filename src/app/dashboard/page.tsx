@@ -225,6 +225,12 @@ export default function DashboardPage() {
     router.push('/');
   }
 
+  async function handleSignOutEverywhere() {
+    if (!confirm('Sign out of your account on every device?')) return;
+    await fetch('/api/auth/sessions', { method: 'DELETE' });
+    router.push('/');
+  }
+
   const pending = orders.filter(o => o.status === 'PENDING').length;
   const completedOrders = orders.filter(o => o.status === 'COMPLETED');
   const revenue = completedOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
@@ -500,6 +506,13 @@ export default function DashboardPage() {
                       className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-white/10 py-2 text-[11px] font-semibold text-white/80 transition hover:bg-white hover:text-ink"
                     >
                       <LogOut className="h-3 w-3" /> Sign out
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSignOutEverywhere}
+                      className="mt-2 w-full text-center text-[10px] font-medium text-white/60 underline decoration-white/20 underline-offset-2 transition hover:text-white"
+                    >
+                      Sign out everywhere
                     </button>
                   </>
                 ) : (

@@ -164,6 +164,7 @@ export default function MenuEditorPage() {
   const [importProgress, setImportProgress] = useState('');
   const [importFileError, setImportFileError] = useState<string | null>(null);
   const [importFileName, setImportFileName] = useState<string | null>(null);
+  const [importSkipDuplicates, setImportSkipDuplicates] = useState(true);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -231,6 +232,27 @@ export default function MenuEditorPage() {
   const parsedImport = useMemo(
     () => (importOpen ? parseMenuText(importText) : { categories: [], itemCount: 0 }),
     [importOpen, importText]
+  );
+  const existingItemKeys = useMemo(
+    () => new Set(items.map(i => i.name.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean)),
+    [items]
+  );
+  const parsedDuplicates = useMemo(() => {
+    if (!importOpen) return [] as string[];
+    const seen = new Set<string>();
+    const dups: string[] = [];
+    for (const cat of parsedImport.categories) {
+      for (const it of cat.items) {
+        const key = it.name.trim().replace(/\s+/g, ' ').toLowerCase();
+        if (existingItemKeys.has(key) || seen.has(key)) dups.push(it.name);
+        seen.add(key);
+      }
+    }
+    return dups;
+  }, [importOpen, parsedImport, existingItemKeys]);
+  const importableCount = Math.max(
+    0,
+    parsedImport.itemCount - (importSkipDuplicates ? parsedDuplicates.length : 0)
   );
 
   // Lock body scroll + close modals with Escape
@@ -489,7 +511,7 @@ export default function MenuEditorPage() {
       const res = await fetch(`/api/menus/${menuId}/items/import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categories: starter.categories }),
+        body: JSON.stringify({ categories: starter.categories, skip_duplicates: false }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -510,13 +532,16 @@ export default function MenuEditorPage() {
   }
 
   async function runImport() {
-    if (!menuId || importBusy || parsedImport.itemCount === 0) return;
+    if (!menuId || importBusy || importableCount === 0) return;
     setImportBusy(true);
     try {
       const res = await fetch(`/api/menus/${menuId}/items/import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categories: parsedImport.categories }),
+        body: JSON.stringify({
+          categories: parsedImport.categories,
+          skip_duplicates: importSkipDuplicates,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -528,8 +553,11 @@ export default function MenuEditorPage() {
       setImportText('');
       setImportFileError(null);
       setImportFileName(null);
+      const skipped = Number(data.duplicates_count) || 0;
       showSuccess(
-        `${data.items_created} dish${data.items_created === 1 ? '' : 'es'} imported across ${data.categories_created} categor${data.categories_created === 1 ? 'y' : 'ies'}.`
+        `${data.items_created} dish${data.items_created === 1 ? '' : 'es'} imported across ${data.categories_created} categor${data.categories_created === 1 ? 'y' : 'ies'}${
+          skipped ? ` · ${skipped} duplicate${skipped === 1 ? '' : 's'} skipped` : ''
+        }.`
       );
     } catch {
       showError('Network error — import failed.');
@@ -1721,6 +1749,28 @@ export default function MenuEditorPage() {
                         </div>
                       ))}
                     </div>
+
+                    {parsedDuplicates.length > 0 && (
+                      <div className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="text-[11.5px] font-medium leading-snug text-amber-900">
+                            {parsedDuplicates.length} duplicate dish
+                            {parsedDuplicates.length === 1 ? '' : 'es'} found:{' '}
+                            {parsedDuplicates.slice(0, 3).join(', ')}
+                            {parsedDuplicates.length > 3 ? ` +${parsedDuplicates.length - 3} more` : ''}
+                          </p>
+                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-ink">
+                            <input
+                              type="checkbox"
+                              checked={importSkipDuplicates}
+                              onChange={e => setImportSkipDuplicates(e.target.checked)}
+                              className="h-3.5 w-3.5 accent-ink"
+                            />
+                            Skip
+                          </label>
+                        </div>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <p className="text-[12.5px] leading-relaxed text-ink/60">
@@ -1740,12 +1790,12 @@ export default function MenuEditorPage() {
               </button>
               <button
                 onClick={runImport}
-                disabled={importBusy || parsedImport.itemCount === 0}
+                disabled={importBusy || importableCount === 0}
                 className="btn-primary flex-1 justify-center py-3.5 disabled:opacity-40"
               >
                 {importBusy
                   ? 'Importing…'
-                  : `Import ${parsedImport.itemCount || ''} dish${parsedImport.itemCount === 1 ? '' : 'es'}`}
+                  : `Import ${importableCount || ''} dish${importableCount === 1 ? '' : 'es'}`}
               </button>
             </div>
           </div>

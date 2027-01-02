@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { get, getAll, run, syncDatabase } from '@/lib/db';
+import { get, getAll, syncDatabase } from '@/lib/db';
 
 // GET /api/public/menu/[slug] — one request, everything the customer menu needs.
 // Never exposes owner credentials; includes currency, languages and ordering state.
@@ -40,6 +40,7 @@ export async function GET(
       return NextResponse.json({ error: 'Restaurant not found' }, { status: 404 });
     }
 
+    // Only published menus are ever exposed to customers.
     const menus = getAll<{
       id: string;
       title: string;
@@ -48,7 +49,9 @@ export async function GET(
       created_at: string;
     }>(
       `SELECT id, title, description, is_published, created_at
-       FROM menus WHERE restaurant_id = ? ORDER BY created_at ASC`,
+       FROM menus
+       WHERE restaurant_id = ? AND COALESCE(is_published, 1) = 1
+       ORDER BY created_at ASC`,
       [restaurant.id]
     );
 
@@ -64,18 +67,8 @@ export async function GET(
          FROM items WHERE menu_id = ? ORDER BY sort_order ASC, created_at ASC`,
         [menu.id]
       );
-      return { ...menu, categories, items };
+      return { ...menu, is_published: 1, categories, items };
     });
-
-    // Lightweight menu-view analytics (persisted with the next write — no extra blob upload)
-    try {
-      run(
-        `INSERT INTO analytics_events (id, restaurant_id, type, data) VALUES (?, ?, 'menu_view', ?)`,
-        [crypto.randomUUID(), restaurant.id, JSON.stringify({ mode: request.nextUrl.searchParams.get('mode') || 'unified' })]
-      );
-    } catch {
-      // analytics must never break the menu
-    }
 
     return NextResponse.json({
       restaurant: {
